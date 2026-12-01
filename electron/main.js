@@ -17,22 +17,39 @@ import {
   listarPermisosDeRol,
   asignarPermiso,
   mapaDeAccesos,
+  nivelDeAcceso,
+  listTableNames,
+  createSale,
 } from './db.js';
-import { listarModulosDisponibles } from './moduleLoader.js';
+import { listarModulosDisponibles, obtenerManifiesto } from './moduleLoader.js';
+import { validateQuery } from './queryGuard.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const esDev = !app.isPackaged;
 
 let ventanaPrincipal;
 
-// Usuario que inicio sesion. Vive en el proceso principal para que
-// la interfaz no pueda "inventarse" que es administrador.
-let usuarioActual = null;
+let currentUser = null;
+let currentModuleId = null;
 
-function exigirAdmin() {
-  if (usuarioActual === null || usuarioActual.es_admin !== 1) {
-    throw new Error('No autorizado: se requiere rol de administrador');
+function requireSession() {
+  if (currentUser === null) {
+    throw new Error('You must log in first');
   }
+}
+
+function requireAdmin() {
+  requireSession();
+  if (currentUser.es_admin !== 1) {
+    throw new Error('Not authorized: administrator role required');
+  }
+}
+
+function getModuleLevel(moduleId) {
+  if (!listarModulosActivos().includes(moduleId)) {
+    return 'ninguno';
+  }
+  return nivelDeAcceso(currentUser.id_rol, moduleId);
 }
 
 function crearVentana() {
@@ -70,81 +87,130 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
 
-// --- Puente entre el nucleo (React) y el sistema de archivos/BD ---
-
-// Devuelve el catalogo de modulos que existen en /src/modules (esten activos o no)
-ipcMain.handle('modulos:catalogo', () => listarModulosDisponibles());
-
-// Devuelve solo los IDs de modulos que este negocio activo
-ipcMain.handle('modulos:activos', () => listarModulosActivos());
-
-// Activa un modulo: corre su schema.sql (si existe) y lo marca como activo
-ipcMain.handle('modulos:activar', (_evento, idModulo) => {
-  exigirAdmin();
-  return activarModulo(idModulo);
+ipcMain.handle('modulos:catalogo', () => {
+  requireSession();
+  return listarModulosDisponibles();
 });
 
-// Desactiva un modulo (no borra sus datos, solo lo oculta del dashboard)
-ipcMain.handle('modulos:desactivar', (_evento, idModulo) => {
-  exigirAdmin();
-  return desactivarModulo(idModulo);
+ipcMain.handle('modulos:activos', () => {
+  requireSession();
+  return listarModulosActivos();
 });
 
-// Consulta generica para que cada modulo use su propia tabla.
-// Bloquea las tablas del sistema y los comandos peligrosos.
-ipcMain.handle('db:consulta', (_evento, { sql, params }) => {
-  if (usuarioActual === null) {
-    throw new Error('Debes iniciar sesion');
+ipcMain.handle('modulos:activar', (_event, moduleId) => {
+  requireAdmin();
+  return activarModulo(moduleId);
+});
+
+ipcMain.handle('modulos:desactivar', (_event, moduleId) => {
+  requireAdmin();
+  if (currentModuleId === moduleId) {
+    currentModuleId = null;
+  }
+  return desactivarModulo(moduleId);
+});
+
+ipcMain.handle('modules:open', (_event, moduleId) => {
+  requireSession();
+  if (moduleId === null) {
+    currentModuleId = null;
+    return { ok: true };
+  }
+  if (getModuleLevel(moduleId) === 'ninguno') {
+    throw new Error('Not authorized to open this module');
+  }
+  currentModuleId = moduleId;
+  return { ok: true };
+});
+
+ipcMain.handle('db:consulta', (_event, { sql, params }) => {
+  requireSession();
+  if (currentModuleId === null) {
+    throw new Error('No module is open');
   }
 
-  const texto = sql.toLowerCase();
-  const prohibidas = ['usuarios', 'roles', 'permisos', 'drop ', 'alter ', 'pragma', 'attach', 'sqlite_master'];
-  for (let i = 0; i < prohibidas.length; i++) {
-    if (texto.includes(prohibidas[i])) {
-      throw new Error('Consulta no permitida');
-    }
+  const level = getModuleLevel(currentModuleId);
+  if (level === 'ninguno') {
+    throw new Error('Not authorized to use this module');
   }
-  return ejecutarConsulta(sql, params);
+
+  const manifest = obtenerManifiesto(currentModuleId);
+  validateQuery(sql, level, manifest?.tables, listTableNames());
+  return ejecutarConsulta(sql, Array.isArray(params) ? params : []);
 });
 
-// --- Autenticacion ---
-// Guardamos el usuario que inicio sesion en el proceso principal
-ipcMain.handle('auth:iniciarSesion', (_evento, pin) => {
-  const resultado = iniciarSesionPorPin(pin);
-  if (resultado.ok) {
-    usuarioActual = resultado.usuario;
-  } else {
-    usuarioActual = null;
+ipcMain.handle('sales:create', (_event, { items, paidWith }) => {
+  requireSession();
+  if (getModuleLevel('Ventas') !== 'editar') {
+    throw new Error('Not authorized to register sales');
   }
-  return resultado;
+  return createSale(items, paidWith);
 });
 
-// --- Administracion: usuarios, roles y permisos ---
-ipcMain.handle('admin:listarUsuarios', () => listarUsuarios());
-ipcMain.handle('admin:crearUsuario', (_evento, datos) => {
-  exigirAdmin();
-  return crearUsuario(datos);
+ipcMain.handle('auth:iniciarSesion', (_event, pin) => {
+  currentModuleId = null;
+  if (typeof pin !== 'string' || !/^\d{1,6}$/.test(pin)) {
+    currentUser = null;
+    return { ok: false };
+  }
+
+  const result = iniciarSesionPorPin(pin);
+  currentUser = result.ok ? result.usuario : null;
+  return result;
 });
-ipcMain.handle('admin:cambiarActivoUsuario', (_evento, { idUsuario, activo }) => {
-  exigirAdmin();
+
+ipcMain.handle('auth:logout', () => {
+  currentUser = null;
+  currentModuleId = null;
+  return { ok: true };
+});
+
+ipcMain.handle('admin:listarUsuarios', () => {
+  requireAdmin();
+  return listarUsuarios();
+});
+ipcMain.handle('admin:crearUsuario', (_event, data) => {
+  requireAdmin();
+  const name = typeof data?.nombre === 'string' ? data.nombre.trim() : '';
+  if (name === '' || name.length > 50) {
+    throw new Error('Invalid user name');
+  }
+  if (typeof data.pin !== 'string' || !/^\d{4,6}$/.test(data.pin)) {
+    throw new Error('The PIN must have 4 to 6 digits');
+  }
+  return crearUsuario({ nombre: name, pin: data.pin, idRol: data.idRol });
+});
+ipcMain.handle('admin:cambiarActivoUsuario', (_event, { idUsuario, activo }) => {
+  requireAdmin();
   return cambiarActivoUsuario(idUsuario, activo);
 });
-ipcMain.handle('admin:listarRoles', () => listarRoles());
-ipcMain.handle('admin:crearRol', (_evento, nombre) => {
-  exigirAdmin();
-  return crearRol(nombre);
+ipcMain.handle('admin:listarRoles', () => {
+  requireAdmin();
+  return listarRoles();
 });
-ipcMain.handle('admin:listarPermisosDeRol', (_evento, idRol) => listarPermisosDeRol(idRol));
-ipcMain.handle('admin:asignarPermiso', (_evento, { idRol, idModulo, nivel }) => {
-  exigirAdmin();
+ipcMain.handle('admin:crearRol', (_event, name) => {
+  requireAdmin();
+  return crearRol(name);
+});
+ipcMain.handle('admin:listarPermisosDeRol', (_event, roleId) => {
+  requireAdmin();
+  return listarPermisosDeRol(roleId);
+});
+ipcMain.handle('admin:asignarPermiso', (_event, { idRol, idModulo, nivel }) => {
+  requireAdmin();
+  if (!['ninguno', 'ver', 'editar'].includes(nivel)) {
+    throw new Error('Invalid access level');
+  }
   return asignarPermiso(idRol, idModulo, nivel);
 });
-ipcMain.handle('admin:mapaDeAccesos', (_evento, { idRol, idsModulos }) =>
-  mapaDeAccesos(idRol, idsModulos)
-);
+ipcMain.handle('admin:mapaDeAccesos', (_event, { idsModulos }) => {
+  requireSession();
+  return mapaDeAccesos(currentUser.id_rol, idsModulos);
+});
 
 // --- Exportación a PDF para la USB de los vendedores ---
 ipcMain.handle('solicitar-guardar-pdf', async (event, datosCorte = {}, listaProductos = []) => {
+  requireSession();
   try {
     const win = BrowserWindow.fromWebContents(event.sender);
     

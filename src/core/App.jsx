@@ -52,20 +52,27 @@ export default function App() {
     setUsuario(usuarioNuevo);
   }
 
-  function cerrarSesion() {
+  async function cerrarSesion() {
+    await window.pos.logout();
     setUsuario(null);
     setVista('galeria');
+  }
+
+  async function abrirVista(nuevaVista) {
+    const esModulo = catalogo.some((m) => m.id === nuevaVista);
+    await window.pos.openModule(esModulo ? nuevaVista : null);
+    setVista(nuevaVista);
   }
 
   async function manejarActivar(idModulo) {
     await window.pos.activarModulo(idModulo);
     await recargar(usuario);
-    setVista(idModulo);
+    await abrirVista(idModulo);
   }
 
   async function manejarDesactivar(idModulo) {
     await window.pos.desactivarModulo(idModulo);
-    if (vista === idModulo) setVista('galeria');
+    if (vista === idModulo) await abrirVista('galeria');
     await recargar(usuario);
   }
 
@@ -97,7 +104,7 @@ export default function App() {
 
         <button
           className={`item-nav ${vista === 'galeria' ? 'activo' : ''}`}
-          onClick={() => setVista('galeria')}
+          onClick={() => abrirVista('galeria')}
         >
           <i className="ti ti-apps" /> Módulos
         </button>
@@ -107,7 +114,7 @@ export default function App() {
           <button
             key={modulo.id}
             className={`item-nav ${vista === modulo.id ? 'activo' : ''}`}
-            onClick={() => setVista(modulo.id)}
+            onClick={() => abrirVista(modulo.id)}
           >
             <i className={`ti ${modulo.icono || 'ti-puzzle'}`} /> {modulo.nombre}
           </button>
@@ -121,7 +128,7 @@ export default function App() {
             <div className="separador">Sistema</div>
             <button
               className={`item-nav ${vista === 'administracion' ? 'activo' : ''}`}
-              onClick={() => setVista('administracion')}
+              onClick={() => abrirVista('administracion')}
             >
               <i className="ti ti-settings" /> Administración
             </button>

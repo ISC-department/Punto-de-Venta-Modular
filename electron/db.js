@@ -213,3 +213,67 @@ export function ejecutarConsulta(sql, params) {
   const resultado = db.prepare(sql).run(...params);
   return { changes: resultado.changes, lastInsertRowid: resultado.lastInsertRowid };
 }
+
+export function listTableNames() {
+  return db
+    .prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')")
+    .all()
+    .map((row) => row.name);
+}
+
+export function createSale(items, paidWith) {
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error('The sale has no products');
+  }
+
+  const amountPaid = Number(paidWith);
+  if (!Number.isFinite(amountPaid)) {
+    throw new Error('Invalid payment amount');
+  }
+
+  const saveSale = db.transaction(() => {
+    const lines = items.map((item) => {
+      const quantity = Number(item.quantity);
+      if (!Number.isInteger(quantity) || quantity <= 0) {
+        throw new Error('Invalid quantity');
+      }
+
+      const product = db
+        .prepare('SELECT id, nombre, precio_venta, stock_actual FROM alm_productos WHERE id = ?')
+        .get(item.id);
+      if (!product) {
+        throw new Error('Product not found');
+      }
+      if (product.stock_actual < quantity) {
+        throw new Error(`Not enough stock for ${product.nombre}`);
+      }
+
+      return { product, quantity, subtotal: product.precio_venta * quantity };
+    });
+
+    const total = lines.reduce((sum, line) => sum + line.subtotal, 0);
+    if (amountPaid < total) {
+      throw new Error('The payment is less than the total');
+    }
+    const change = amountPaid - total;
+
+    const saleId = db
+      .prepare('INSERT INTO vta_ventas (total, pago_con, cambio) VALUES (?, ?, ?)')
+      .run(total, amountPaid, change).lastInsertRowid;
+
+    for (const line of lines) {
+      db.prepare(
+        'INSERT INTO vta_detalle_ventas (venta_id, producto_id, nombre_producto, precio_unitario, cantidad, subtotal) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(saleId, line.product.id, line.product.nombre, line.product.precio_venta, line.quantity, line.subtotal);
+
+      db.prepare('UPDATE alm_productos SET stock_actual = stock_actual - ? WHERE id = ?').run(
+        line.quantity,
+        line.product.id
+      );
+    }
+
+    return { ok: true, id: saleId, total, change };
+  });
+
+  return saveSale();
+}

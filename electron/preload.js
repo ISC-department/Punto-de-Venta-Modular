@@ -11,12 +11,15 @@ const api = {
   
   activarModulo: (idModulo) => ipcRenderer.invoke('modulos:activar', idModulo),
   desactivarModulo: (idModulo) => ipcRenderer.invoke('modulos:desactivar', idModulo),
+  openModule: (moduleId) => ipcRenderer.invoke('modules:open', moduleId),
+  createSale: (items, paidWith) => ipcRenderer.invoke('sales:create', { items, paidWith }),
 
   // Base de datos genérica
   consultaDB: (sql, params) => ipcRenderer.invoke('db:consulta', { sql, params }),
 
   // Autenticación
   iniciarSesion: (pin) => ipcRenderer.invoke('auth:iniciarSesion', pin),
+  logout: () => ipcRenderer.invoke('auth:logout'),
 
   // Administración (Usuarios, Roles y Permisos)
   listarUsuarios: () => ipcRenderer.invoke('admin:listarUsuarios'),

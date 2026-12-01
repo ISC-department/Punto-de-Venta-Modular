@@ -2,5 +2,15 @@
   "nombre": "Almacen e Inventario",
   "descripcion": "Control de stock de productos, entradas y alertas de faltantes.",
   "icono": "ti-package",
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "tables": {
+    "read": [
+      "alm_productos",
+      "chp_productos"
+    ],
+    "write": [
+      "alm_productos",
+      "chp_productos"
+    ]
+  }
 }

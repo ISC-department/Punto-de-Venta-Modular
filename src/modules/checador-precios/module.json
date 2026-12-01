@@ -2,5 +2,14 @@
   "nombre": "Checador de precios",
   "descripcion": "Busca un producto y muestra su precio al instante.",
   "icono": "ti-search",
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "tables": {
+    "read": [
+      "chp_productos",
+      "alm_productos"
+    ],
+    "write": [
+      "chp_productos"
+    ]
+  }
 }

@@ -106,36 +106,14 @@ export default function ModuloVentas() {
     }
 
     try {
-      if (!window.pos?.consultaDB) return;
+      if (!window.pos?.createSale) return;
 
-      // 1. Guardar la venta principal asegurando valores numéricos limpios
-      await window.pos.consultaDB(
-        `INSERT INTO vta_ventas (total, pago_con, cambio) VALUES (?, ?, ?)`,
-        [totalVenta, montoPagado, cambio]
+      const resultado = await window.pos.createSale(
+        carrito.map((item) => ({ id: item.id, quantity: item.cantidad })),
+        montoPagado
       );
-      
-      const idVentaQuery = await window.pos.consultaDB(`SELECT last_insert_rowid() as id`, []);
-      const ventaId = idVentaQuery[0]?.id;
 
-      if (ventaId) {
-        // 2. Guardar detalles de la venta
-        for (const item of carrito) {
-          await window.pos.consultaDB(
-            `INSERT INTO vta_detalle_ventas (venta_id, producto_id, nombre_producto, precio_unitario, cantidad, subtotal) VALUES (?, ?, ?, ?, ?, ?)`,
-            [ventaId, item.id, item.nombre, item.precio_venta, item.cantidad, item.precio_venta * item.cantidad]
-          );
-        }
-      }
-
-      // 3. Descontar stock de almacén
-      for (const item of carrito) {
-        await window.pos.consultaDB(
-          `UPDATE alm_productos SET stock_actual = stock_actual - ? WHERE id = ?`,
-          [item.cantidad, item.id]
-        );
-      }
-
-      alert(`¡Venta cobrada con éxito!\nCambio a entregar: $${cambio.toFixed(2)}`);
+      alert(`¡Venta cobrada con éxito!\nCambio a entregar: $${resultado.change.toFixed(2)}`);
 
       setCarrito([]);
       setPagoCon('');

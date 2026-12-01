@@ -92,9 +92,13 @@ para un ejemplo real (oculta el formulario de agregar producto si es `ver`).
 3. Si tu módulo necesita guardar datos, define sus tablas en `schema.sql`.
    Usa un prefijo único para tus tablas (ej. `inv_productos`, `inv_movimientos`)
    para que nunca choquen con las de otro módulo.
-4. Construye tu pantalla en `index.jsx`. Tienes disponible `window.pos.consultaDB(sql, params)`
+4. Declara en `module.json` qué tablas puede leer y escribir tu módulo:
+   `"tables": { "read": ["inv_productos"], "write": ["inv_productos"] }`.
+   El proceso principal rechaza cualquier consulta a una tabla que no esté en la lista,
+   y solo permite escribir si el rol del usuario tiene nivel `editar` en ese módulo.
+5. Construye tu pantalla en `index.jsx`. Tienes disponible `window.pos.consultaDB(sql, params)`
    para leer/escribir en tus propias tablas — no necesitas importar nada más.
-5. Corre `npm run dev`. Tu módulo aparece automáticamente en la galería, listo para
+6. Corre `npm run dev`. Tu módulo aparece automáticamente en la galería, listo para
    activarse. No hay que registrar nada a mano en el núcleo.
 
 ## Por qué esta arquitectura

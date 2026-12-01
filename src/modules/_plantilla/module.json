@@ -2,5 +2,13 @@
   "nombre": "Nombre visible del módulo",
   "descripcion": "Una frase corta de qué hace, se muestra en la galería.",
   "icono": "ti-puzzle",
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "tables": {
+    "read": [
+      "plantilla_items"
+    ],
+    "write": [
+      "plantilla_items"
+    ]
+  }
 }

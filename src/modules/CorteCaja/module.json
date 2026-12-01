@@ -2,5 +2,17 @@
   "nombre": "Corte de Caja",
   "descripcion": "Consulta los tickets del día, el dinero en caja y el acumulado de productos vendidos.",
   "icono": "ti-bar-chart",
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "tables": {
+    "read": [
+      "vta_ventas",
+      "vta_detalle_ventas",
+      "vta_cortes"
+    ],
+    "write": [
+      "vta_ventas",
+      "vta_detalle_ventas",
+      "vta_cortes"
+    ]
+  }
 }
