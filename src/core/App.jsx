@@ -52,7 +52,8 @@ export default function App() {
     setUsuario(usuarioNuevo);
   }
 
-  function cerrarSesion() {
+  async function cerrarSesion() {
+    await window.pos.cerrarSesion();
     setUsuario(null);
     setVista('galeria');
   }

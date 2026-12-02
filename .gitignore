@@ -6,3 +6,7 @@ release/
 *.db-wal
 *.db-shm
 .DS_Store
+coverage/
+playwright-report/
+test-results/
+.env

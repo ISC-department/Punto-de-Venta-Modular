@@ -18,6 +18,22 @@ const api = {
   // Autenticación
   iniciarSesion: (pin) => ipcRenderer.invoke('auth:iniciarSesion', pin),
 
+  // Module services
+  almacenListar: () => ipcRenderer.invoke('almacen:listar'),
+  almacenGuardar: (datos) => ipcRenderer.invoke('almacen:guardar', datos),
+  almacenEliminar: (id) => ipcRenderer.invoke('almacen:eliminar', id),
+  checadorBuscar: (texto) => ipcRenderer.invoke('checador:buscar', texto),
+  checadorListarTodos: () => ipcRenderer.invoke('checador:listarTodos'),
+  checadorGuardar: (datos) => ipcRenderer.invoke('checador:guardar', datos),
+  checadorEliminar: (id) => ipcRenderer.invoke('checador:eliminar', id),
+  ventasProductosDisponibles: () => ipcRenderer.invoke('ventas:productosDisponibles'),
+  ventasRegistrar: (datos) => ipcRenderer.invoke('ventas:registrar', datos),
+  corteDatosDelTurno: () => ipcRenderer.invoke('corte:datosDelTurno'),
+  corteHistorial: () => ipcRenderer.invoke('corte:historial'),
+  corteDetalleTicket: (idVenta) => ipcRenderer.invoke('corte:detalleTicket', idVenta),
+  corteRealizar: () => ipcRenderer.invoke('corte:realizar'),
+  cerrarSesion: () => ipcRenderer.invoke('auth:cerrarSesion'),
+
   // Administración (Usuarios, Roles y Permisos)
   listarUsuarios: () => ipcRenderer.invoke('admin:listarUsuarios'),
   obtenerUsuarios: () => ipcRenderer.invoke('admin:listarUsuarios'),
