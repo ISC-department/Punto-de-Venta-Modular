@@ -1,6 +1,7 @@
 -- Tabla para registrar los tickets de venta generados en caja
 CREATE TABLE IF NOT EXISTS vta_ventas (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_corte INTEGER,
     total REAL NOT NULL,
     pago_con REAL NOT NULL,
     cambio REAL NOT NULL,

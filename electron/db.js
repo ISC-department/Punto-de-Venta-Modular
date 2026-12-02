@@ -53,6 +53,10 @@ export function initDatabase(carpetaDatos) {
   return db;
 }
 
+export function obtenerDb() {
+  return db;
+}
+
 // La primera vez que arranca la app, crea el rol Admin (acceso total, sin pasar
 // por la tabla de permisos) y un usuario con PIN 1234 para que puedan entrar.
 // Se recomienda cambiar el PIN desde Administración en cuanto entren.

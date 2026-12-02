@@ -7,13 +7,39 @@ on:
     branches: [development, main]
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+
       - run: npm ci
+
+      # better-sqlite3 must be compiled for Electron's ABI
+      - run: npm run rebuild
+
+      # Only if TypeScript (PR #11) is merged:
+      # - run: npm run typecheck
+
+      - name: Integration tests + coverage (fails under 90%)
+        run: npm run test:coverage
+
       - run: npm run build
+
+      - run: npx playwright install-deps || true
+
+      - name: E2E tests (Electron under a virtual display)
+        run: xvfb-run -a npx playwright test
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            coverage/
+            playwright-report/
