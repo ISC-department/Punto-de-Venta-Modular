@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import FormularioProducto from './FormularioProducto.jsx';
 import { useNivelAcceso } from '../../core/ContextoAcceso.jsx';
+import { mensajeDeError } from '../../core/errores.js';
 
 export default function ModuloAlmacen() {
   const nivel = useNivelAcceso();
@@ -16,15 +17,10 @@ export default function ModuloAlmacen() {
 
   const cargarDatos = async () => {
     try {
-      if (!window.pos?.consultaDB) return;
-
-      if (modo === 'almacen') {
-        const resultado = await window.pos.consultaDB('SELECT * FROM alm_productos ORDER BY nombre ASC', []);
-        setProductos(resultado || []);
-      } else {
-        const resultado = await window.pos.consultaDB('SELECT * FROM chp_productos ORDER BY nombre ASC', []);
-        setProductos(resultado || []);
-      }
+      const resultado = modo === 'almacen'
+        ? await window.pos.almacenListar()
+        : await window.pos.checadorListarTodos();
+      setProductos(resultado || []);
     } catch (error) {
       console.error('Error al cargar datos:', error);
     }
@@ -36,59 +32,12 @@ export default function ModuloAlmacen() {
 
   const handleGuardar = async (form) => {
     try {
-      if (!window.pos?.consultaDB) return;
-
+      // La validacion de los datos se hace en el proceso principal.
+      const datos = { ...form, id: productoEditar?.id };
       if (modo === 'almacen') {
-        if (productoEditar) {
-          await window.pos.consultaDB(
-            `UPDATE alm_productos SET codigo_barras = ?, nombre = ?, stock_actual = ?, stock_minimo = ?, precio_venta = ? WHERE id = ?`,
-            [
-              form.codigo.trim(),
-              form.nombre.trim(),
-              parseInt(form.stock) || 0,
-              parseInt(form.minimo) || 5,
-              parseFloat(form.precio) || 0.0,
-              productoEditar.id
-            ]
-          );
-          console.log('¡Producto de almacén actualizado exitosamente!');
-        } else {
-          await window.pos.consultaDB(
-            `INSERT INTO alm_productos (codigo_barras, nombre, stock_actual, stock_minimo, precio_venta) VALUES (?, ?, ?, ?, ?)`,
-            [
-              form.codigo.trim(),
-              form.nombre.trim(),
-              parseInt(form.stock) || 0,
-              parseInt(form.minimo) || 5,
-              parseFloat(form.precio) || 0.0
-            ]
-          );
-          console.log('¡Producto de almacén guardado exitosamente!');
-        }
+        await window.pos.almacenGuardar(datos);
       } else {
-        // Lógica para la tabla chp_productos del Checador
-        if (productoEditar) {
-          await window.pos.consultaDB(
-            `UPDATE chp_productos SET codigo = ?, nombre = ?, precio = ? WHERE id = ?`,
-            [
-              form.codigo.trim(),
-              form.nombre.trim(),
-              parseFloat(form.precio) || 0.0,
-              productoEditar.id
-            ]
-          );
-          console.log('¡Producto del checador actualizado exitosamente!');
-        } else {
-          await window.pos.consultaDB(
-            `INSERT INTO chp_productos (codigo, nombre, precio) VALUES (?, ?, ?)`,
-            [
-              form.codigo.trim(),
-              form.nombre.trim(),
-              parseFloat(form.precio) || 0.0
-            ]
-          );
-          console.log('¡Producto del checador guardado exitosamente!');
-        }
+        await window.pos.checadorGuardar(datos);
       }
 
       setProductoEditar(null);
@@ -102,7 +51,8 @@ export default function ModuloAlmacen() {
 
     } catch (error) {
       console.error('Error al guardar:', error);
-      alert('Error al guardar en la base de datos (verifica si el código ya existe).');
+      const mensaje = mensajeDeError(error);
+      alert(mensaje.includes('UNIQUE') ? 'Ese código ya existe.' : `No se pudo guardar: ${mensaje}`);
     }
   };
 
@@ -110,12 +60,15 @@ export default function ModuloAlmacen() {
     if (!window.confirm(`¿Estás seguro de eliminar el producto "${nombre}"?`)) return;
 
     try {
-      const tabla = modo === 'almacen' ? 'alm_productos' : 'chp_productos';
-      await window.pos.consultaDB(`DELETE FROM ${tabla} WHERE id = ?`, [id]);
+      if (modo === 'almacen') {
+        await window.pos.almacenEliminar(id);
+      } else {
+        await window.pos.checadorEliminar(id);
+      }
       await cargarDatos();
-      console.log('Producto eliminado correctamente.');
     } catch (error) {
       console.error('Error al eliminar:', error);
+      alert(`No se pudo eliminar: ${mensajeDeError(error)}`);
     }
   };
 

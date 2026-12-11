@@ -207,13 +207,3 @@ export function desactivarModulo(idModulo) {
   db.prepare('DELETE FROM modulos_activos WHERE id_modulo = ?').run(idModulo);
   return { ok: true };
 }
-
-// Puente generico de consultas SQL que usan los modulos para leer/escribir en SUS tablas.
-export function ejecutarConsulta(sql, params) {
-  const comando = sql.trim().slice(0, 6).toUpperCase();
-  if (comando === 'SELECT') {
-    return db.prepare(sql).all(...params);
-  }
-  const resultado = db.prepare(sql).run(...params);
-  return { changes: resultado.changes, lastInsertRowid: resultado.lastInsertRowid };
-}

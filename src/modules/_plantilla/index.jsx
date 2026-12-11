@@ -5,11 +5,11 @@ import { useNivelAcceso } from '../../core/ContextoAcceso.jsx';
 // desde la barra lateral. Recibe la app en modo React "normal": puedes
 // usar useState, useEffect, etc. sin restricciones.
 //
-// Para leer/escribir en TUS tablas (las que creaste en schema.sql), usa:
-//   await window.pos.consultaDB('SELECT * FROM plantilla_items', [])
-//   await window.pos.consultaDB('INSERT INTO plantilla_items (nombre) VALUES (?)', ['ejemplo'])
-//
-// El puente window.pos ya esta disponible en cualquier modulo, no hay que importarlo.
+// Las pantallas NO mandan SQL. Para leer/escribir en TUS tablas:
+//   1. Escribe la funcion (SQL con parametros y validacion) en electron/servicios.js
+//   2. Registra su canal en electron/main.js y valida el permiso con exigirNivel()
+//   3. Exponla en electron/preload.js
+//   4. Llamala desde aqui: await window.pos.miFuncion()
 //
 // useNivelAcceso() devuelve 'ver' o 'editar' segun el rol del usuario que abrio
 // el modulo (el nucleo ya filtro que el usuario tenga AL MENOS 'ver'; si no,
@@ -23,7 +23,7 @@ export default function ModuloPlantilla() {
   const [ejemplo, setEjemplo] = useState(null);
 
   useEffect(() => {
-    // ejemplo: window.pos.consultaDB('SELECT * FROM plantilla_items', []).then(setEjemplo);
+    // ejemplo: window.pos.plantillaListar().then(setEjemplo);
   }, []);
 
   return (

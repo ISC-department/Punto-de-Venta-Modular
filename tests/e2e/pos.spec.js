@@ -87,6 +87,26 @@ test('cash cut shows the ticket of the shift', async () => {
   await expect(page.getByText('$25.50').first()).toBeVisible();
 });
 
+test('cash cut closes the shift and keeps it in the history', async () => {
+  const page = ctx.page;
+  await page.getByRole('button', { name: /Cerrar Turno/ }).click();
+  await expect(page.getByText('No hay ventas en este turno.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Historial de Cortes' }).click();
+  await expect(page.locator('tr', { hasText: '1 tickets' })).toContainText('$25.50');
+});
+
+test('price checker: add a product from its screen', async () => {
+  const page = ctx.page;
+  await page.getByRole('button', { name: 'Módulos', exact: true }).click();
+  await page.locator('.tarjeta-modulo', { hasText: 'Checador de precios' }).getByRole('button', { name: 'Activar' }).click();
+
+  await page.getByPlaceholder('Nombre del producto nuevo').fill('Goma E2E');
+  await page.getByPlaceholder('Precio').fill('4.5');
+  await page.getByRole('button', { name: 'Agregar' }).click();
+  await expect(page.locator('tr', { hasText: 'Goma E2E' })).toContainText('$4.50');
+});
+
 test('security: a cashier cannot do what only the admin can do', async () => {
   const page = ctx.page;
 
@@ -130,12 +150,11 @@ test('security: a cashier cannot do what only the admin can do', async () => {
   const grant = await callPos(page, 'asignarPermiso', [cashierRole.id, 'Almacen', 'editar']);
   expect(grant.ok).toBe(false);
 
-  const activate = await callPos(page, 'activarModulo', ['checador-precios']);
+  const activate = await callPos(page, 'desactivarModulo', ['checador-precios']);
   expect(activate.ok).toBe(false);
 
-  const secrets = await callPos(page, 'consultaDB', ['SELECT * FROM usuarios', []]);
-  expect(secrets.ok).toBe(false);
-  expect(secrets.error).toContain('Consulta no permitida');
+  // There is no way to send SQL from the interface.
+  expect(await page.evaluate(() => typeof window.pos.consultaDB)).toBe('undefined');
 });
 
 test('security: after logout the main process rejects every call', async () => {
@@ -146,9 +165,6 @@ test('security: after logout the main process rejects every call', async () => {
   const list = await callPos(page, 'almacenListar');
   expect(list.ok).toBe(false);
   expect(list.error).toContain('Debes iniciar sesion');
-
-  const query = await callPos(page, 'consultaDB', ['SELECT * FROM alm_productos', []]);
-  expect(query.ok).toBe(false);
 });
 
 test('input validation: the main process rejects bad prices even if the UI is skipped', async () => {
@@ -165,4 +181,21 @@ test('input validation: the main process rejects bad prices even if the UI is sk
 
   const list = await callPos(page, 'almacenListar');
   expect(list.value.length).toBe(1);
+});
+
+test('security: too many wrong PINs lock the login', async () => {
+  const page = ctx.page;
+  await page.getByRole('button', { name: /Cerrar sesión/ }).click();
+  await expect(page.getByText('PIN de fábrica')).toHaveCount(0);
+
+  for (let i = 0; i < 5; i++) {
+    await loginWithPin(page, '0000');
+  }
+  await expect(page.getByText('Demasiados intentos')).toBeVisible();
+  await expect(page.locator('.tecla-primaria')).toBeDisabled();
+
+  // The main process also refuses the right PIN while locked.
+  const result = await callPos(page, 'iniciarSesion', ['1234']);
+  expect(result.value.ok).toBe(false);
+  expect(result.value.bloqueado).toBe(true);
 });

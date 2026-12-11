@@ -1,8 +1,10 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useNivelAcceso } from '../../core/ContextoAcceso.jsx';
+import { mensajeDeError } from '../../core/errores.js';
 
 export default function ModuloVentas() {
   const nivel = useNivelAcceso();
+  const puedeEditar = nivel === 'editar';
   const [inventario, setInventario] = useState([]);
   const [busqueda, setBusqueda] = useState('');
   const [carrito, setCarrito] = useState([]);
@@ -13,10 +15,8 @@ export default function ModuloVentas() {
   // Cargar productos con stock disponible
   const cargarInventario = async () => {
     try {
-      if (window.pos?.consultaDB) {
-        const resultado = await window.pos.consultaDB('SELECT * FROM alm_productos WHERE stock_actual > 0 ORDER BY nombre ASC', []);
-        setInventario(resultado || []);
-      }
+      const resultado = await window.pos.ventasProductosDisponibles();
+      setInventario(resultado || []);
     } catch (error) {
       console.error('Error al cargar inventario para ventas:', error);
     }
@@ -93,7 +93,6 @@ export default function ModuloVentas() {
   const cambio = parseFloat(pagoCon) >= totalVenta ? parseFloat(pagoCon) - totalVenta : 0;
 
   // Finalizar cobro, registrar ticket en SQLite y descontar stock
- // Finalizar cobro, registrar ticket en SQLite y descontar stock
   const procesarCobro = async () => {
     if (carrito.length === 0) return;
     
@@ -106,36 +105,14 @@ export default function ModuloVentas() {
     }
 
     try {
-      if (!window.pos?.consultaDB) return;
+      // Solo se mandan ids y cantidades: el precio, el total, el cambio y el
+      // descuento de stock se resuelven en el proceso principal, en una transaccion.
+      const venta = await window.pos.ventasRegistrar({
+        items: carrito.map(item => ({ id: item.id, cantidad: item.cantidad })),
+        pagoCon: montoPagado
+      });
 
-      // 1. Guardar la venta principal asegurando valores numéricos limpios
-      await window.pos.consultaDB(
-        `INSERT INTO vta_ventas (total, pago_con, cambio) VALUES (?, ?, ?)`,
-        [totalVenta, montoPagado, cambio]
-      );
-      
-      const idVentaQuery = await window.pos.consultaDB(`SELECT last_insert_rowid() as id`, []);
-      const ventaId = idVentaQuery[0]?.id;
-
-      if (ventaId) {
-        // 2. Guardar detalles de la venta
-        for (const item of carrito) {
-          await window.pos.consultaDB(
-            `INSERT INTO vta_detalle_ventas (venta_id, producto_id, nombre_producto, precio_unitario, cantidad, subtotal) VALUES (?, ?, ?, ?, ?, ?)`,
-            [ventaId, item.id, item.nombre, item.precio_venta, item.cantidad, item.precio_venta * item.cantidad]
-          );
-        }
-      }
-
-      // 3. Descontar stock de almacén
-      for (const item of carrito) {
-        await window.pos.consultaDB(
-          `UPDATE alm_productos SET stock_actual = stock_actual - ? WHERE id = ?`,
-          [item.cantidad, item.id]
-        );
-      }
-
-      alert(`¡Venta cobrada con éxito!\nCambio a entregar: $${cambio.toFixed(2)}`);
+      alert(`¡Venta cobrada con éxito!\nCambio a entregar: $${venta.cambio.toFixed(2)}`);
 
       setCarrito([]);
       setPagoCon('');
@@ -144,7 +121,7 @@ export default function ModuloVentas() {
 
     } catch (error) {
       console.error('Error al procesar la venta:', error);
-      alert('Hubo un error al guardar la venta en la base de datos.');
+      alert(`No se pudo registrar la venta: ${mensajeDeError(error)}`);
     }
   };
 
@@ -251,7 +228,7 @@ export default function ModuloVentas() {
           </div>
 
           <button 
-            disabled={carrito.length === 0 || parseFloat(pagoCon) < totalVenta}
+            disabled={!puedeEditar || carrito.length === 0 || parseFloat(pagoCon) < totalVenta}
             onClick={procesarCobro}
             style={{ 
               width: '100%', 

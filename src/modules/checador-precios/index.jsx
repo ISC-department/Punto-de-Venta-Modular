@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNivelAcceso } from '../../core/ContextoAcceso.jsx';
+import { mensajeDeError } from '../../core/errores.js';
 
 export default function ChecadorPrecios() {
   // 'ver' o 'editar', segun el rol del usuario que inicio sesion.
@@ -13,11 +14,8 @@ export default function ChecadorPrecios() {
   const [nuevoPrecio, setNuevoPrecio] = useState('');
 
   async function cargarProductos(texto) {
-    //Se consula ambas tablas, tanto el checado y la del almacen
-    const filas = await window.pos.consultaDB(
-      'SELECT codigo, nombre, precio FROM chp_productos WHERE nombre LIKE ? OR codigo LIKE ? UNION SELECT codigo_barras AS codigo, nombre, precio_venta AS precio FROM alm_productos WHERE nombre LIKE ? OR codigo_barras LIKE ? ORDER BY nombre',
-      [`%${texto}%`, `%${texto}%`, `%${texto}%`, `%${texto}%`]
-    );
+    // El servicio busca en la tabla del checador y en la del almacen
+    const filas = await window.pos.checadorBuscar(texto);
     setProductos(filas || []);
   }
 
@@ -34,13 +32,14 @@ export default function ChecadorPrecios() {
   async function agregarProducto(e) {
     e.preventDefault();
     if (!nuevoNombre || !nuevoPrecio) return;
-    await window.pos.consultaDB('INSERT INTO chp_productos (nombre, precio) VALUES (?, ?)', [
-      nuevoNombre,
-      Number(nuevoPrecio),
-    ]);
-    setNuevoNombre('');
-    setNuevoPrecio('');
-    cargarProductos(busqueda);
+    try {
+      await window.pos.checadorGuardar({ nombre: nuevoNombre, precio: nuevoPrecio });
+      setNuevoNombre('');
+      setNuevoPrecio('');
+      cargarProductos(busqueda);
+    } catch (error) {
+      alert(`No se pudo guardar: ${mensajeDeError(error)}`);
+    }
   }
 
   return (

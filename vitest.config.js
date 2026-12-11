@@ -9,7 +9,7 @@ export default defineConfig({
     fileParallelism: false,
     coverage: {
       provider: 'v8',
-      include: ['electron/db.js', 'electron/servicios.js', 'electron/moduleLoader.js'],
+      include: ['electron/db.js', 'electron/servicios.js', 'electron/moduleLoader.js', 'electron/limiteIntentos.js'],
       reporter: ['text', 'lcov', 'json-summary'],
       thresholds: { lines: 90, functions: 90, statements: 90, branches: 80 },
     },

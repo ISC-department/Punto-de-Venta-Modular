@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { useNivelAcceso } from '../../core/ContextoAcceso.jsx';
+import { mensajeDeError } from '../../core/errores.js';
 
 export default function CorteCaja() {
+  const puedeEditar = useNivelAcceso() === 'editar';
   const [tickets, setTickets] = useState([]);
   const [acumulados, setAcumulados] = useState([]);
   const [ticketSeleccionado, setTicketSeleccionado] = useState(null);
@@ -10,31 +13,12 @@ export default function CorteCaja() {
   const [vistaHistorial, setVistaHistorial] = useState(false);
   const [historialCortes, setHistorialCortes] = useState([]);
 
-  // Cargar la información del día actual
+  // Cargar el turno abierto: las ventas que todavia no pertenecen a ningun corte
   const cargarDatosCorte = async () => {
     try {
-      if (!window.pos?.consultaDB) return;
-
-      const resultadoTickets = await window.pos.consultaDB(
-        `SELECT * FROM vta_ventas WHERE DATE(creado_en) = DATE('now', 'localtime') ORDER BY id DESC`,
-        []
-      );
-      setTickets(resultadoTickets || []);
-
-      const resultadoAcumulados = await window.pos.consultaDB(
-        `SELECT 
-          COALESCE(dv.nombre_producto, 'Producto General') as nombre_producto, 
-          SUM(dv.cantidad) as total_vendidos, 
-          SUM(dv.subtotal) as total_generado
-          FROM vta_detalle_ventas dv
-          JOIN vta_ventas v ON dv.venta_id = v.id
-          WHERE DATE(v.creado_en) = DATE('now', 'localtime')
-          GROUP BY dv.producto_id, dv.nombre_producto
-          ORDER BY total_vendidos DESC`,
-        []
-      );
-      setAcumulados(resultadoAcumulados || []);
-
+      const turno = await window.pos.corteDatosDelTurno();
+      setTickets(turno.tickets);
+      setAcumulados(turno.acumulados);
     } catch (error) {
       console.error('Error al cargar datos del corte de caja:', error);
     }
@@ -42,11 +26,7 @@ export default function CorteCaja() {
 
   const cargarHistorialCortes = async () => {
     try {
-      if (!window.pos?.consultaDB) return;
-      const historial = await window.pos.consultaDB(
-        `SELECT * FROM vta_cortes ORDER BY id DESC`,
-        []
-      );
+      const historial = await window.pos.corteHistorial();
       setHistorialCortes(historial || []);
     } catch (error) {
       console.error('Error al cargar historial de cortes:', error);
@@ -67,10 +47,7 @@ export default function CorteCaja() {
   const verDetalleTicket = async (ticket) => {
     setTicketSeleccionado(ticket);
     try {
-      const productos = await window.pos.consultaDB(
-        `SELECT * FROM vta_detalle_ventas WHERE venta_id = ?`,
-        [ticket.id]
-      );
+      const productos = await window.pos.corteDetalleTicket(ticket.id);
       setDetallesTicket(productos || []);
     } catch (error) {
       console.error('Error al cargar detalles del ticket:', error);
@@ -106,56 +83,23 @@ export default function CorteCaja() {
     }
   };
 
-  const realizarCorteYLimpiar = async () => {
+  const realizarCorte = async () => {
     if (tickets.length === 0) {
-      alert('No hay ventas registradas para realizar el corte el día de hoy.');
+      alert('No hay ventas registradas para realizar el corte.');
       return;
     }
 
     const confirmar = window.confirm(
-      '¿Estás seguro de realizar el corte de caja?\nEsto guardará el reporte histórico y limpiará los tickets actuales para iniciar un nuevo turno.'
+      '¿Estás seguro de realizar el corte de caja?\nSe guardará el reporte en el historial y se iniciará un nuevo turno.'
     );
 
     if (!confirmar) return;
 
     try {
-      if (!window.pos?.consultaDB) return;
+      // El proceso principal calcula los totales y conserva las ventas.
+      await window.pos.corteRealizar();
 
-    await window.pos.consultaDB(`
-        CREATE TABLE IF NOT EXISTS vta_cortes (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          fecha_corte TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
-          total_tickets INTEGER NOT NULL,
-          ingreso_total REAL NOT NULL,
-          detalle_productos TEXT
-        )
-      `, []);
-
-      // Por si la tabla ya existía de antes sin esta columna, la agregamos de forma segura:
-      try {
-        await window.pos.consultaDB(`ALTER TABLE vta_cortes ADD COLUMN detalle_productos TEXT;`, []);
-      } catch (e) {
-        // Si la columna ya existe, SQLite lanzará un error que ignoramos tranquilamente
-      }
-
-      const jsonDetalleProductos = JSON.stringify(acumulados);
-
-      await window.pos.consultaDB(
-        `INSERT INTO vta_cortes (total_tickets, ingreso_total, detalle_productos) VALUES (?, ?, ?)`,
-        [totalTicketsDia, totalIngresosDia, jsonDetalleProductos]
-      );
-
-      await window.pos.consultaDB(
-        `DELETE FROM vta_detalle_ventas WHERE venta_id IN (SELECT id FROM vta_ventas WHERE DATE(creado_en) = DATE('now', 'localtime'))`,
-        []
-      );
-
-      await window.pos.consultaDB(
-        `DELETE FROM vta_ventas WHERE DATE(creado_en) = DATE('now', 'localtime')`,
-        []
-      );
-
-      alert('¡Corte de caja realizado con éxito! La caja ha quedado limpia para el siguiente turno.');
+      alert('¡Corte de caja realizado con éxito! Inicia un nuevo turno.');
 
       setTicketSeleccionado(null);
       setDetallesTicket([]);
@@ -163,7 +107,7 @@ export default function CorteCaja() {
 
     } catch (error) {
       console.error('Error al realizar el corte de caja:', error);
-      alert('Hubo un error al procesar el corte en la base de datos.');
+      alert(`No se pudo realizar el corte: ${mensajeDeError(error)}`);
     }
   };
 
@@ -197,7 +141,7 @@ export default function CorteCaja() {
           {!vistaHistorial && (
             <>
               <div style={{ textAlign: 'right', paddingLeft: '10px', borderLeft: '2px solid #eee' }}>
-                <div style={{ fontSize: '11px', color: '#666' }}>Tickets Hoy</div>
+                <div style={{ fontSize: '11px', color: '#666' }}>Tickets del turno</div>
                 <div style={{ fontSize: '16px', fontWeight: 'bold' }}>{totalTicketsDia}</div>
               </div>
               <div style={{ textAlign: 'right', paddingLeft: '10px' }}>
@@ -222,8 +166,9 @@ export default function CorteCaja() {
                 💾 Guardar PDF Turno
               </button>
 
+              {puedeEditar && (
               <button 
-                onClick={realizarCorteYLimpiar}
+                onClick={realizarCorte}
                 disabled={tickets.length === 0}
                 style={{ 
                   padding: '10px 14px', 
@@ -236,8 +181,9 @@ export default function CorteCaja() {
                   boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
                 }}
               >
-                🔒 Cerrar Turno y Limpiar
+                🔒 Cerrar Turno
               </button>
+              )}
             </>
           )}
         </div>
@@ -249,10 +195,10 @@ export default function CorteCaja() {
         <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '20px', flex: 1, overflow: 'hidden' }}>
           
           <div style={{ background: '#fff', border: '1px solid #ddd', borderRadius: '8px', padding: '15px', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-            <h3>🎟️ Tickets Registrados Hoy</h3>
+            <h3>🎟️ Tickets del Turno</h3>
             <div style={{ flex: 1, overflowY: 'auto', marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {tickets.length === 0 ? (
-                <p style={{ textAlign: 'center', color: '#888', marginTop: '40px' }}>No hay ventas registradas el día de hoy.</p>
+                <p style={{ textAlign: 'center', color: '#888', marginTop: '40px' }}>No hay ventas en este turno.</p>
               ) : (
                 tickets.map(t => (
                   <div 
@@ -300,7 +246,7 @@ export default function CorteCaja() {
             <h3>📦 Productos Vendidos en Total (Acumulado)</h3>
             <div style={{ flex: 1, overflowY: 'auto', marginTop: '10px' }}>
               {acumulados.length === 0 ? (
-                <p style={{ textAlign: 'center', color: '#888', marginTop: '40px' }}>Sin mercancía desplazada hoy.</p>
+                <p style={{ textAlign: 'center', color: '#888', marginTop: '40px' }}>Sin mercancía vendida en este turno.</p>
               ) : (
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                   <thead>
