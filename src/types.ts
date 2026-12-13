@@ -24,6 +24,11 @@ export type LoginResult =
   | { ok: false; locked: true; seconds: number }
   | { ok: false; locked?: false; attemptsLeft: number };
 
+export type ChangePinResult =
+  | { ok: true }
+  | { ok: false; locked: true; seconds: number }
+  | { ok: false; locked?: false; error: string };
+
 export interface RegisteredUser {
   id: number;
   name: string;
@@ -110,6 +115,7 @@ export interface PosApi {
 
   login(pin: string): Promise<LoginResult>;
   logout(): Promise<boolean>;
+  changePin(currentPin: string, newPin: string): Promise<ChangePinResult>;
 
   listUsers(): Promise<RegisteredUser[]>;
   createUser(data: { name: string; pin: string; roleId: number }): Promise<unknown>;

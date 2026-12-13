@@ -3,7 +3,7 @@
 export const MAX_ATTEMPTS = 5;
 export const LOCK_SECONDS = 60;
 
-export function createLimiter(now = Date.now) {
+export function createLimiter(now = Date.now, { resetOnSuccess = true } = {}) {
   let failures = 0;
   let lockedUntil = 0;
 
@@ -19,7 +19,7 @@ export function createLimiter(now = Date.now) {
 
     const result = verify();
     if (result.ok) {
-      failures = 0;
+      if (resetOnSuccess) failures = 0;
       return result;
     }
 
@@ -29,6 +29,6 @@ export function createLimiter(now = Date.now) {
       lockedUntil = now() + LOCK_SECONDS * 1000;
       return { ok: false, locked: true, seconds: LOCK_SECONDS };
     }
-    return { ok: false, attemptsLeft: MAX_ATTEMPTS - failures };
+    return { ...result, attemptsLeft: MAX_ATTEMPTS - failures };
   };
 }
