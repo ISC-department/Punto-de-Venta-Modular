@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import type { Usuario } from '../tipos';
 
-export default function PantallaLogin({ onIniciarSesion }) {
+export default function PantallaLogin({ onIniciarSesion }: { onIniciarSesion: (usuario: Usuario) => void }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [verificando, setVerificando] = useState(false);
@@ -14,7 +15,7 @@ export default function PantallaLogin({ onIniciarSesion }) {
     return () => clearTimeout(reloj);
   }, [segundosBloqueo]);
 
-  function agregarDigito(digito) {
+  function agregarDigito(digito: string) {
     if (pin.length >= 6) return;
     setError('');
     setPin(pin + digito);

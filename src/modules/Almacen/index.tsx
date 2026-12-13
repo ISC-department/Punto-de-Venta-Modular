@@ -1,19 +1,23 @@
 import React, { useEffect, useState, useRef } from 'react';
-import FormularioProducto from './FormularioProducto.jsx';
-import { useNivelAcceso } from '../../core/ContextoAcceso.jsx';
-import { mensajeDeError } from '../../core/errores.js';
+import FormularioProducto from './FormularioProducto';
+import { useNivelAcceso } from '../../core/ContextoAcceso';
+import { mensajeDeError } from '../../core/errores';
+import type { FormularioDatos, ProductoAlmacen, ProductoChecador } from '../../tipos';
+
+type FilaProducto = { id: number; nombre: string } & Partial<ProductoAlmacen> & Partial<ProductoChecador>;
 
 export default function ModuloAlmacen() {
   const nivel = useNivelAcceso();
   const puedeEditar = nivel === 'editar';
 
-  const [modo, setModo] = useState('almacen'); // 'almacen' o 'checador'
-  const [productos, setProductos] = useState([]);
+  const [modo, setModo] = useState<'almacen' | 'checador'>('almacen'); // 'almacen' o 'checador'
+  // The table shows one catalog or the other, so the fields of both are optional.
+  const [productos, setProductos] = useState<FilaProducto[]>([]);
   const [busqueda, setBusqueda] = useState('');
-  const [productoEditar, setProductoEditar] = useState(null);
+  const [productoEditar, setProductoEditar] = useState<FilaProducto | null>(null);
   
   // Referencia al contenedor principal del módulo (vital para el foco en Electron)
-  const contenedorRef = useRef(null);
+  const contenedorRef = useRef<HTMLDivElement>(null);
 
   const cargarDatos = async () => {
     try {
@@ -30,7 +34,7 @@ export default function ModuloAlmacen() {
     cargarDatos();
   }, [modo]);
 
-  const handleGuardar = async (form) => {
+  const handleGuardar = async (form: FormularioDatos) => {
     try {
       // La validacion de los datos se hace en el proceso principal.
       const datos = { ...form, id: productoEditar?.id };
@@ -56,7 +60,7 @@ export default function ModuloAlmacen() {
     }
   };
 
-  const eliminarProducto = async (id, nombre) => {
+  const eliminarProducto = async (id: number, nombre: string) => {
     if (!window.confirm(`¿Estás seguro de eliminar el producto "${nombre}"?`)) return;
 
     try {
@@ -150,7 +154,7 @@ export default function ModuloAlmacen() {
             productosFiltrados.map((prod) => {
               const codigoVal = modo === 'almacen' ? prod.codigo_barras : prod.codigo;
               const precioVal = modo === 'almacen' ? prod.precio_venta : prod.precio;
-              const estaFaltante = modo === 'almacen' ? (prod.stock_actual <= prod.stock_minimo) : false;
+              const estaFaltante = modo === 'almacen' ? (prod.stock_actual! <= prod.stock_minimo!) : false;
               const sinStock = modo === 'almacen' ? (prod.stock_actual === 0) : false;
 
               return (

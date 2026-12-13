@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
+import type { Accesos, Modulo, Nivel, Rol, UsuarioRegistrado } from '../tipos';
 
-const NIVELES = ['ninguno', 'ver', 'editar'];
+const NIVELES: Nivel[] = ['ninguno', 'ver', 'editar'];
 
-export default function Administracion({ catalogo }) {
-  const [usuarios, setUsuarios] = useState([]);
-  const [roles, setRoles] = useState([]);
-  const [rolSeleccionado, setRolSeleccionado] = useState(null);
-  const [permisos, setPermisos] = useState({});
+export default function Administracion({ catalogo }: { catalogo: Modulo[] }) {
+  const [usuarios, setUsuarios] = useState<UsuarioRegistrado[]>([]);
+  const [roles, setRoles] = useState<Rol[]>([]);
+  const [rolSeleccionado, setRolSeleccionado] = useState<number | null>(null);
+  const [permisos, setPermisos] = useState<Accesos>({});
 
   const [nombreNuevo, setNombreNuevo] = useState('');
   const [pinNuevo, setPinNuevo] = useState('');
@@ -32,13 +33,13 @@ export default function Administracion({ catalogo }) {
   useEffect(() => {
     if (rolSeleccionado == null) return;
     window.pos.admin.listarPermisosDeRol(rolSeleccionado).then((filas) => {
-      const mapa = {};
+      const mapa: Accesos = {};
       filas.forEach((f) => (mapa[f.id_modulo] = f.nivel));
       setPermisos(mapa);
     });
   }, [rolSeleccionado]);
 
-  async function crearUsuario(e) {
+  async function crearUsuario(e: React.FormEvent) {
     e.preventDefault();
     if (!nombreNuevo || !pinNuevo || !rolNuevoId) return;
     await window.pos.admin.crearUsuario({
@@ -52,12 +53,12 @@ export default function Administracion({ catalogo }) {
     cargarTodo();
   }
 
-  async function alternarActivo(usuario) {
+  async function alternarActivo(usuario: UsuarioRegistrado) {
     await window.pos.admin.cambiarActivoUsuario(usuario.id, usuario.activo ? 0 : 1);
     cargarTodo();
   }
 
-  async function crearRol(e) {
+  async function crearRol(e: React.FormEvent) {
     e.preventDefault();
     if (!nombreRolNuevo) return;
     await window.pos.admin.crearRol(nombreRolNuevo);
@@ -65,9 +66,9 @@ export default function Administracion({ catalogo }) {
     cargarTodo();
   }
 
-  async function cambiarNivel(idModulo, nivel) {
+  async function cambiarNivel(idModulo: string, nivel: Nivel) {
     setPermisos((prev) => ({ ...prev, [idModulo]: nivel }));
-    await window.pos.admin.asignarPermiso(rolSeleccionado, idModulo, nivel);
+    await window.pos.admin.asignarPermiso(rolSeleccionado!, idModulo, nivel);
   }
 
   const rolActual = roles.find((r) => r.id === rolSeleccionado);
@@ -178,7 +179,7 @@ export default function Administracion({ catalogo }) {
                   <td>
                     <select
                       value={permisos[modulo.id] || 'ninguno'}
-                      onChange={(e) => cambiarNivel(modulo.id, e.target.value)}
+                      onChange={(e) => cambiarNivel(modulo.id, e.target.value as Nivel)}
                     >
                       {NIVELES.map((n) => (
                         <option key={n} value={n}>

@@ -62,10 +62,10 @@ El núcleo ahora pide iniciar sesión con un PIN numérico antes de mostrar nada
 
 ### Cómo un módulo usa el nivel de acceso
 
-Dentro de cualquier `index.jsx` de un módulo:
+Dentro de cualquier `index.tsx` de un módulo:
 
-```jsx
-import { useNivelAcceso } from '../../core/ContextoAcceso.jsx';
+```tsx
+import { useNivelAcceso } from '../../core/ContextoAcceso';
 
 export default function MiModulo() {
   const nivel = useNivelAcceso(); // 'ver' o 'editar'
@@ -81,7 +81,7 @@ export default function MiModulo() {
 
 El núcleo ya garantiza que el componente del módulo solo se monta si el usuario
 tiene al menos `ver` — dentro del módulo solo hace falta decidir qué ocultar
-cuando el nivel no llega a `editar`. Mira `src/modules/checador-precios/index.jsx`
+cuando el nivel no llega a `editar`. Mira `src/modules/checador-precios/index.tsx`
 para un ejemplo real (oculta el formulario de agregar producto si es `ver`).
 
 ## Cómo agregar un módulo nuevo
@@ -92,7 +92,7 @@ para un ejemplo real (oculta el formulario de agregar producto si es `ver`).
 3. Si tu módulo necesita guardar datos, define sus tablas en `schema.sql`.
    Usa un prefijo único para tus tablas (ej. `inv_productos`, `inv_movimientos`)
    para que nunca choquen con las de otro módulo.
-4. Construye tu pantalla en `index.jsx`. Las pantallas no mandan SQL: para leer o escribir
+4. Construye tu pantalla en `index.tsx`. Las pantallas no mandan SQL: para leer o escribir
    en tus tablas agrega una función en `electron/servicios.js`, regístrala en
    `electron/main.js` (con su validación de permisos) y expónla en `electron/preload.js`.
 5. Corre `npm run dev`. Tu módulo aparece automáticamente en la galería, listo para

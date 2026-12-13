@@ -1,17 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { useNivelAcceso } from '../../core/ContextoAcceso.jsx';
-import { mensajeDeError } from '../../core/errores.js';
+import { useNivelAcceso } from '../../core/ContextoAcceso';
+import { mensajeDeError } from '../../core/errores';
+import type { Acumulado, Corte, DatosReporte, DetalleTicket, Ticket } from '../../tipos';
 
 export default function CorteCaja() {
   const puedeEditar = useNivelAcceso() === 'editar';
-  const [tickets, setTickets] = useState([]);
-  const [acumulados, setAcumulados] = useState([]);
-  const [ticketSeleccionado, setTicketSeleccionado] = useState(null);
-  const [detallesTicket, setDetallesTicket] = useState([]);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [acumulados, setAcumulados] = useState<Acumulado[]>([]);
+  const [ticketSeleccionado, setTicketSeleccionado] = useState<Ticket | null>(null);
+  const [detallesTicket, setDetallesTicket] = useState<DetalleTicket[]>([]);
   
   // Estados para el Historial de Cortes
   const [vistaHistorial, setVistaHistorial] = useState(false);
-  const [historialCortes, setHistorialCortes] = useState([]);
+  const [historialCortes, setHistorialCortes] = useState<Corte[]>([]);
 
   // Cargar el turno abierto: las ventas que todavia no pertenecen a ningun corte
   const cargarDatosCorte = async () => {
@@ -37,14 +38,14 @@ export default function CorteCaja() {
     cargarDatosCorte();
   }, []);
 
-  const cambiarVistaHistorial = (estado) => {
+  const cambiarVistaHistorial = (estado: boolean) => {
     setVistaHistorial(estado);
     if (estado) {
       cargarHistorialCortes();
     }
   };
 
-  const verDetalleTicket = async (ticket) => {
+  const verDetalleTicket = async (ticket: Ticket) => {
     setTicketSeleccionado(ticket);
     try {
       const productos = await window.pos.corteDetalleTicket(ticket.id);
@@ -58,7 +59,7 @@ export default function CorteCaja() {
   const totalTicketsDia = tickets.length;
 
   // FUNCIÓN ACTUALIZADA: Envía los datos directamente por IPC para abrir el explorador de archivos nativo
-  const exportarPDFCorte = async (datosCorte, listaProductos) => {
+  const exportarPDFCorte = async (datosCorte: DatosReporte, listaProductos: Acumulado[]) => {
     try {
       if (!window.pos?.guardarPDF) {
         alert('La función de guardado PDF no está disponible.');
@@ -299,7 +300,7 @@ export default function CorteCaja() {
               </thead>
               <tbody>
                 {historialCortes.map(corte => {
-                  let productosHistorial = [];
+                  let productosHistorial: Acumulado[] = [];
                   try {
                     productosHistorial = corte.detalle_productos ? JSON.parse(corte.detalle_productos) : [];
                   } catch (e) {
