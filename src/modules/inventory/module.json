@@ -1,0 +1,6 @@
+{
+  "name": "Almacen e Inventario",
+  "description": "Control de stock de productos, entradas y alertas de faltantes.",
+  "icon": "ti-package",
+  "version": "1.0.0"
+}

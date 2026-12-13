@@ -5,7 +5,7 @@ import type { ComponentType } from 'react';
 // Asi, agregar un modulo nuevo es solo: crear la carpeta -> aparece aqui automaticamente.
 const componentes = import.meta.glob<{ default: ComponentType }>('../modules/*/index.tsx', { eager: true });
 
-// Convierte la ruta "../modules/checador-precios/index.tsx" en el id "checador-precios"
+// Convierte la ruta "../modules/price-checker/index.tsx" en el id "price-checker"
 // y guarda su componente exportado por default.
 export const componentesPorModulo: Record<string, ComponentType> = Object.fromEntries(
   Object.entries(componentes).map(([ruta, mod]) => {

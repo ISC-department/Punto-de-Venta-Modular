@@ -1,209 +1,210 @@
 import Database from 'better-sqlite3';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { obtenerManifiesto } from './moduleLoader.js';
+import { getManifest } from './moduleLoader.js';
 
 let db;
 
-export function initDatabase(carpetaDatos) {
-  const rutaArchivo = path.join(carpetaDatos, 'pos-modular.db');
-  db = new Database(rutaArchivo);
+export function initDatabase(dataFolder) {
+  const filePath = path.join(dataFolder, 'pos.db');
+  db = new Database(filePath);
   db.pragma('journal_mode = WAL');
 
-  // Tablas del NUCLEO. Estas siempre existen, sin importar que modulos use el negocio.
+  // CORE tables. They always exist, no matter which modules the business uses.
+  // Names and roles stored here are shown on screen, so those values are in Spanish.
   db.exec(`
-    CREATE TABLE IF NOT EXISTS negocio (
+    CREATE TABLE IF NOT EXISTS business (
       id INTEGER PRIMARY KEY CHECK (id = 1),
-      nombre TEXT NOT NULL DEFAULT 'Mi negocio',
-      creado_en TEXT NOT NULL DEFAULT (datetime('now'))
+      name TEXT NOT NULL DEFAULT 'Mi negocio',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
-    INSERT OR IGNORE INTO negocio (id, nombre) VALUES (1, 'Mi negocio');
+    INSERT OR IGNORE INTO business (id, name) VALUES (1, 'Mi negocio');
 
-    CREATE TABLE IF NOT EXISTS modulos_activos (
-      id_modulo TEXT PRIMARY KEY,
-      activado_en TEXT NOT NULL DEFAULT (datetime('now'))
+    CREATE TABLE IF NOT EXISTS active_modules (
+      module_id TEXT PRIMARY KEY,
+      activated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     CREATE TABLE IF NOT EXISTS roles (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      nombre TEXT NOT NULL UNIQUE,
-      es_admin INTEGER NOT NULL DEFAULT 0
+      name TEXT NOT NULL UNIQUE,
+      is_admin INTEGER NOT NULL DEFAULT 0
     );
 
-    CREATE TABLE IF NOT EXISTS usuarios (
+    CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
-      nombre TEXT NOT NULL,
-      pin_sal TEXT NOT NULL,
+      name TEXT NOT NULL,
+      pin_salt TEXT NOT NULL,
       pin_hash TEXT NOT NULL,
-      id_rol INTEGER NOT NULL REFERENCES roles(id),
-      activo INTEGER NOT NULL DEFAULT 1
+      role_id INTEGER NOT NULL REFERENCES roles(id),
+      active INTEGER NOT NULL DEFAULT 1
     );
 
-    -- nivel: 'ninguno' | 'ver' | 'editar'
-    CREATE TABLE IF NOT EXISTS permisos (
-      id_rol INTEGER NOT NULL REFERENCES roles(id),
-      id_modulo TEXT NOT NULL,
-      nivel TEXT NOT NULL DEFAULT 'ninguno',
-      PRIMARY KEY (id_rol, id_modulo)
+    -- level: 'none' | 'view' | 'edit'
+    CREATE TABLE IF NOT EXISTS permissions (
+      role_id INTEGER NOT NULL REFERENCES roles(id),
+      module_id TEXT NOT NULL,
+      level TEXT NOT NULL DEFAULT 'none',
+      PRIMARY KEY (role_id, module_id)
     );
   `);
 
-  sembrarAdminInicial();
+  seedInitialAdmin();
 
   return db;
 }
 
-export function obtenerDb() {
+export function getDb() {
   return db;
 }
 
-// La primera vez que arranca la app, crea el rol Admin (acceso total, sin pasar
-// por la tabla de permisos) y un usuario con PIN 1234 para que puedan entrar.
-// Se recomienda cambiar el PIN desde Administración en cuanto entren.
-function sembrarAdminInicial() {
-  const yaHayRoles = db.prepare('SELECT COUNT(*) AS n FROM roles').get().n > 0;
-  if (yaHayRoles) return;
+// The first time the app starts, it creates the admin role (full access, without
+// using the permissions table) and a user with PIN 1234 so someone can get in.
+// The PIN should be changed from the administration screen after the first login.
+function seedInitialAdmin() {
+  const hasRoles = db.prepare('SELECT COUNT(*) AS n FROM roles').get().n > 0;
+  if (hasRoles) return;
 
-  const idRolAdmin = db
-    .prepare('INSERT INTO roles (nombre, es_admin) VALUES (?, 1)')
+  const adminRoleId = db
+    .prepare('INSERT INTO roles (name, is_admin) VALUES (?, 1)')
     .run('Administrador').lastInsertRowid;
-  db.prepare('INSERT INTO roles (nombre, es_admin) VALUES (?, 0)').run('Cajero');
+  db.prepare('INSERT INTO roles (name, is_admin) VALUES (?, 0)').run('Cajero');
 
-  const { sal, hash } = hashearPin('1234');
+  const { salt, hash } = hashPin('1234');
   db.prepare(
-    'INSERT INTO usuarios (nombre, pin_sal, pin_hash, id_rol) VALUES (?, ?, ?, ?)'
-  ).run('Admin', sal, hash, idRolAdmin);
+    'INSERT INTO users (name, pin_salt, pin_hash, role_id) VALUES (?, ?, ?, ?)'
+  ).run('Admin', salt, hash, adminRoleId);
 }
 
-function hashearPin(pin) {
-  const sal = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(pin, sal, 64).toString('hex');
-  return { sal, hash };
+function hashPin(pin) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(pin, salt, 64).toString('hex');
+  return { salt, hash };
 }
 
-function pinCoincide(pin, sal, hashGuardado) {
-  const hashIntento = crypto.scryptSync(pin, sal, 64);
-  const hashGuardadoBuffer = Buffer.from(hashGuardado, 'hex');
-  if (hashIntento.length !== hashGuardadoBuffer.length) return false;
-  return crypto.timingSafeEqual(hashIntento, hashGuardadoBuffer);
+function pinMatches(pin, salt, storedHash) {
+  const attemptHash = crypto.scryptSync(pin, salt, 64);
+  const storedHashBuffer = Buffer.from(storedHash, 'hex');
+  if (attemptHash.length !== storedHashBuffer.length) return false;
+  return crypto.timingSafeEqual(attemptHash, storedHashBuffer);
 }
 
-// --- Autenticacion ---
+// --- Authentication ---
 
-// No pedimos "usuario", solo el PIN: buscamos entre todos los usuarios activos
-// cual coincide. Funciona bien porque en una caja fisica esperamos pocos usuarios.
-export function iniciarSesionPorPin(pin) {
-  const usuarios = db
+// There is no username, only the PIN: we look for the matching one among the
+// active users. A physical cash register is expected to have few users.
+export function loginWithPin(pin) {
+  const users = db
     .prepare(
-      `SELECT u.id, u.nombre, u.pin_sal, u.pin_hash, r.id AS id_rol, r.nombre AS rol, r.es_admin
-       FROM usuarios u JOIN roles r ON r.id = u.id_rol
-       WHERE u.activo = 1`
+      `SELECT u.id, u.name, u.pin_salt, u.pin_hash, r.id AS role_id, r.name AS role, r.is_admin
+       FROM users u JOIN roles r ON r.id = u.role_id
+       WHERE u.active = 1`
     )
     .all();
 
-  const encontrado = usuarios.find((u) => pinCoincide(pin, u.pin_sal, u.pin_hash));
-  if (!encontrado) return { ok: false };
+  const found = users.find((u) => pinMatches(pin, u.pin_salt, u.pin_hash));
+  if (!found) return { ok: false };
 
-  const { pin_sal, pin_hash, ...usuarioSeguro } = encontrado;
-  return { ok: true, usuario: usuarioSeguro };
+  const { pin_salt, pin_hash, ...safeUser } = found;
+  return { ok: true, user: safeUser };
 }
 
-// --- Usuarios y roles (para la pantalla de Administracion) ---
+// --- Users and roles (for the administration screen) ---
 
-export function listarUsuarios() {
+export function listUsers() {
   return db
     .prepare(
-      `SELECT u.id, u.nombre, u.activo, r.id AS id_rol, r.nombre AS rol
-       FROM usuarios u JOIN roles r ON r.id = u.id_rol ORDER BY u.nombre`
+      `SELECT u.id, u.name, u.active, r.id AS role_id, r.name AS role
+       FROM users u JOIN roles r ON r.id = u.role_id ORDER BY u.name`
     )
     .all();
 }
 
-export function crearUsuario({ nombre, pin, idRol }) {
-  const { sal, hash } = hashearPin(pin);
-  const resultado = db
-    .prepare('INSERT INTO usuarios (nombre, pin_sal, pin_hash, id_rol) VALUES (?, ?, ?, ?)')
-    .run(nombre, sal, hash, idRol);
-  return { ok: true, id: resultado.lastInsertRowid };
+export function createUser({ name, pin, roleId }) {
+  const { salt, hash } = hashPin(pin);
+  const result = db
+    .prepare('INSERT INTO users (name, pin_salt, pin_hash, role_id) VALUES (?, ?, ?, ?)')
+    .run(name, salt, hash, roleId);
+  return { ok: true, id: result.lastInsertRowid };
 }
 
-export function cambiarActivoUsuario(idUsuario, activo) {
-  db.prepare('UPDATE usuarios SET activo = ? WHERE id = ?').run(activo ? 1 : 0, idUsuario);
+export function setUserActive(userId, active) {
+  db.prepare('UPDATE users SET active = ? WHERE id = ?').run(active ? 1 : 0, userId);
   return { ok: true };
 }
 
-export function listarRoles() {
-  return db.prepare('SELECT id, nombre, es_admin FROM roles ORDER BY id').all();
+export function listRoles() {
+  return db.prepare('SELECT id, name, is_admin FROM roles ORDER BY id').all();
 }
 
-export function crearRol(nombre) {
-  const resultado = db.prepare('INSERT INTO roles (nombre, es_admin) VALUES (?, 0)').run(nombre);
-  return { ok: true, id: resultado.lastInsertRowid };
+export function createRole(name) {
+  const result = db.prepare('INSERT INTO roles (name, is_admin) VALUES (?, 0)').run(name);
+  return { ok: true, id: result.lastInsertRowid };
 }
 
-// --- Permisos por rol + modulo ---
+// --- Permissions per role and module ---
 
-export function listarPermisosDeRol(idRol) {
-  return db.prepare('SELECT id_modulo, nivel FROM permisos WHERE id_rol = ?').all(idRol);
+export function listRolePermissions(roleId) {
+  return db.prepare('SELECT module_id, level FROM permissions WHERE role_id = ?').all(roleId);
 }
 
-export function asignarPermiso(idRol, idModulo, nivel) {
+export function setPermission(roleId, moduleId, level) {
   db.prepare(
-    `INSERT INTO permisos (id_rol, id_modulo, nivel) VALUES (?, ?, ?)
-     ON CONFLICT (id_rol, id_modulo) DO UPDATE SET nivel = excluded.nivel`
-  ).run(idRol, idModulo, nivel);
+    `INSERT INTO permissions (role_id, module_id, level) VALUES (?, ?, ?)
+     ON CONFLICT (role_id, module_id) DO UPDATE SET level = excluded.level`
+  ).run(roleId, moduleId, level);
   return { ok: true };
 }
 
-// Nivel efectivo que un usuario tiene sobre un modulo: 'ninguno' | 'ver' | 'editar'.
-// Los administradores siempre tienen 'editar' en todo, sin pasar por la tabla.
-export function nivelDeAcceso(idRol, idModulo) {
-  const rol = db.prepare('SELECT es_admin FROM roles WHERE id = ?').get(idRol);
-  if (rol?.es_admin) return 'editar';
+// Effective level a role has on a module: 'none' | 'view' | 'edit'.
+// Administrators always have 'edit' everywhere, without using the table.
+export function getAccessLevel(roleId, moduleId) {
+  const role = db.prepare('SELECT is_admin FROM roles WHERE id = ?').get(roleId);
+  if (role?.is_admin) return 'edit';
 
-  const fila = db
-    .prepare('SELECT nivel FROM permisos WHERE id_rol = ? AND id_modulo = ?')
-    .get(idRol, idModulo);
-  return fila?.nivel ?? 'ninguno';
+  const row = db
+    .prepare('SELECT level FROM permissions WHERE role_id = ? AND module_id = ?')
+    .get(roleId, moduleId);
+  return row?.level ?? 'none';
 }
 
-// Todos los niveles de acceso de un rol sobre TODOS los modulos del catalogo,
-// para que el nucleo pueda filtrar la barra lateral de una sola vez.
-export function mapaDeAccesos(idRol, idsModulos) {
-  const mapa = {};
-  for (const idModulo of idsModulos) {
-    mapa[idModulo] = nivelDeAcceso(idRol, idModulo);
+// Access levels of a role on ALL the catalog modules,
+// so the core can filter the sidebar in one call.
+export function getAccessMap(roleId, moduleIds) {
+  const map = {};
+  for (const moduleId of moduleIds) {
+    map[moduleId] = getAccessLevel(roleId, moduleId);
   }
-  return mapa;
+  return map;
 }
 
-export function listarModulosActivos() {
-  return db.prepare('SELECT id_modulo FROM modulos_activos').all().map((f) => f.id_modulo);
+export function listActiveModules() {
+  return db.prepare('SELECT module_id FROM active_modules').all().map((row) => row.module_id);
 }
 
-// Activar un modulo = correr su schema.sql (crea SUS tablas) + registrarlo como activo.
-// Es idempotente: si ya esta activo, no hace nada.
-export function activarModulo(idModulo) {
-  const yaActivo = db.prepare('SELECT 1 FROM modulos_activos WHERE id_modulo = ?').get(idModulo);
-  if (yaActivo) return { ok: true, yaEstaba: true };
+// Activating a module = run its schema.sql (creates ITS tables) + mark it as active.
+// It is idempotent: if it is already active, nothing happens.
+export function activateModule(moduleId) {
+  const isActive = db.prepare('SELECT 1 FROM active_modules WHERE module_id = ?').get(moduleId);
+  if (isActive) return { ok: true, alreadyActive: true };
 
-  const manifiesto = obtenerManifiesto(idModulo);
-  if (!manifiesto) return { ok: false, error: 'Modulo no encontrado' };
+  const manifest = getManifest(moduleId);
+  if (!manifest) return { ok: false, error: 'Módulo no encontrado' };
 
-  const ejecutarTodo = db.transaction(() => {
-    if (manifiesto.schemaSql && manifiesto.schemaSql.trim().length > 0) {
-      db.exec(manifiesto.schemaSql);
+  const runAll = db.transaction(() => {
+    if (manifest.schemaSql && manifest.schemaSql.trim().length > 0) {
+      db.exec(manifest.schemaSql);
     }
-    db.prepare('INSERT INTO modulos_activos (id_modulo) VALUES (?)').run(idModulo);
+    db.prepare('INSERT INTO active_modules (module_id) VALUES (?)').run(moduleId);
   });
-  ejecutarTodo();
+  runAll();
 
-  return { ok: true, yaEstaba: false };
+  return { ok: true, alreadyActive: false };
 }
 
-// Desactivar SOLO oculta el modulo del dashboard. No borra sus tablas ni datos,
-// para que si lo vuelven a activar despues, todo siga ahi.
-export function desactivarModulo(idModulo) {
-  db.prepare('DELETE FROM modulos_activos WHERE id_modulo = ?').run(idModulo);
+// Deactivating ONLY hides the module from the dashboard. Its tables and data are
+// kept, so everything is still there if the module is activated again.
+export function deactivateModule(moduleId) {
+  db.prepare('DELETE FROM active_modules WHERE module_id = ?').run(moduleId);
   return { ok: true };
 }

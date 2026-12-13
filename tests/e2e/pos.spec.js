@@ -111,10 +111,10 @@ test('security: a cashier cannot do what only the admin can do', async () => {
   const page = ctx.page;
 
   // The admin creates a cashier with read-only access to the warehouse.
-  const roles = await callPos(page, 'listarRoles');
-  const cashierRole = roles.value.find((r) => r.nombre === 'Cajero');
-  expect((await callPos(page, 'crearUsuario', [{ nombre: 'Ana', pin: '4321', idRol: cashierRole.id }])).ok).toBe(true);
-  expect((await callPos(page, 'asignarPermiso', [cashierRole.id, 'Almacen', 'ver'])).ok).toBe(true);
+  const roles = await callPos(page, 'listRoles');
+  const cashierRole = roles.value.find((r) => r.name === 'Cajero');
+  expect((await callPos(page, 'createUser', [{ name: 'Ana', pin: '4321', roleId: cashierRole.id }])).ok).toBe(true);
+  expect((await callPos(page, 'setPermission', [cashierRole.id, 'inventory', 'view'])).ok).toBe(true);
 
   // Log out and log in as the cashier.
   await page.getByRole('button', { name: /Cerrar sesión/ }).click();
@@ -126,31 +126,31 @@ test('security: a cashier cannot do what only the admin can do', async () => {
   await expect(page.locator('.item-nav', { hasText: 'Administración' })).toHaveCount(0);
 
   // Same checks an attacker would try from the DevTools console:
-  const readOk = await callPos(page, 'almacenListar');
+  const readOk = await callPos(page, 'listInventory');
   expect(readOk.ok).toBe(true);
 
-  const write = await callPos(page, 'almacenGuardar', [{ codigo: 'HACK', nombre: 'Hack', stock: 1, precio: 1 }]);
+  const write = await callPos(page, 'saveInventoryProduct', [{ code: 'HACK', name: 'Hack', stock: 1, price: 1 }]);
   expect(write.ok).toBe(false);
   expect(write.error).toContain('No tienes permiso');
 
-  const remove = await callPos(page, 'almacenEliminar', [1]);
+  const remove = await callPos(page, 'deleteInventoryProduct', [1]);
   expect(remove.ok).toBe(false);
 
-  const sale = await callPos(page, 'ventasRegistrar', [{ items: [{ id: 1, cantidad: 1 }], pagoCon: 100 }]);
+  const sale = await callPos(page, 'registerSale', [{ items: [{ id: 1, quantity: 1 }], amountPaid: 100 }]);
   expect(sale.ok).toBe(false);
   expect(sale.error).toContain('No tienes permiso');
 
-  const cut = await callPos(page, 'corteRealizar');
+  const cut = await callPos(page, 'closeShift');
   expect(cut.ok).toBe(false);
 
-  const newUser = await callPos(page, 'crearUsuario', [{ nombre: 'Mala', pin: '9999', idRol: cashierRole.id }]);
+  const newUser = await callPos(page, 'createUser', [{ name: 'Mala', pin: '9999', roleId: cashierRole.id }]);
   expect(newUser.ok).toBe(false);
   expect(newUser.error).toContain('No autorizado');
 
-  const grant = await callPos(page, 'asignarPermiso', [cashierRole.id, 'Almacen', 'editar']);
+  const grant = await callPos(page, 'setPermission', [cashierRole.id, 'inventory', 'edit']);
   expect(grant.ok).toBe(false);
 
-  const activate = await callPos(page, 'desactivarModulo', ['checador-precios']);
+  const activate = await callPos(page, 'deactivateModule', ['price-checker']);
   expect(activate.ok).toBe(false);
 
   // There is no way to send SQL from the interface.
@@ -162,9 +162,9 @@ test('security: after logout the main process rejects every call', async () => {
   await page.getByRole('button', { name: /Cerrar sesión/ }).click();
   await expect(page.getByText('Ingresa tu PIN para continuar')).toBeVisible();
 
-  const list = await callPos(page, 'almacenListar');
+  const list = await callPos(page, 'listInventory');
   expect(list.ok).toBe(false);
-  expect(list.error).toContain('Debes iniciar sesion');
+  expect(list.error).toContain('Debes iniciar sesión');
 });
 
 test('input validation: the main process rejects bad prices even if the UI is skipped', async () => {
@@ -172,14 +172,14 @@ test('input validation: the main process rejects bad prices even if the UI is sk
   await loginWithPin(page, '1234');
   await expect(page.locator('.pie-barra-lateral')).toContainText('Admin');
 
-  const zero = await callPos(page, 'almacenGuardar', [{ codigo: 'Z1', nombre: 'Cero', stock: 1, precio: 0 }]);
+  const zero = await callPos(page, 'saveInventoryProduct', [{ code: 'Z1', name: 'Cero', stock: 1, price: 0 }]);
   expect(zero.ok).toBe(false);
   expect(zero.error).toContain('mayor a 0');
 
-  const negative = await callPos(page, 'almacenGuardar', [{ codigo: 'Z2', nombre: 'Negativo', stock: 1, precio: -3 }]);
+  const negative = await callPos(page, 'saveInventoryProduct', [{ code: 'Z2', name: 'Negativo', stock: 1, price: -3 }]);
   expect(negative.ok).toBe(false);
 
-  const list = await callPos(page, 'almacenListar');
+  const list = await callPos(page, 'listInventory');
   expect(list.value.length).toBe(1);
 });
 
@@ -195,7 +195,7 @@ test('security: too many wrong PINs lock the login', async () => {
   await expect(page.locator('.tecla-primaria')).toBeDisabled();
 
   // The main process also refuses the right PIN while locked.
-  const result = await callPos(page, 'iniciarSesion', ['1234']);
+  const result = await callPos(page, 'login', ['1234']);
   expect(result.value.ok).toBe(false);
-  expect(result.value.bloqueado).toBe(true);
+  expect(result.value.locked).toBe(true);
 });

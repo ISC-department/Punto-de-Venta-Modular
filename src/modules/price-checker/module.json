@@ -1,0 +1,6 @@
+{
+  "name": "Checador de precios",
+  "description": "Busca un producto y muestra su precio al instante.",
+  "icon": "ti-search",
+  "version": "1.0.0"
+}

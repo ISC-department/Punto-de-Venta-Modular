@@ -1,25 +1,25 @@
 import React, { useEffect, useState } from 'react';
 import { useNivelAcceso } from '../../core/ContextoAcceso';
 import { mensajeDeError } from '../../core/errores';
-import type { Acumulado, Corte, DatosReporte, DetalleTicket, Ticket } from '../../tipos';
+import type { ProductTotal, CashCut, ReportData, TicketItem, Ticket } from '../../types';
 
 export default function CorteCaja() {
-  const puedeEditar = useNivelAcceso() === 'editar';
+  const puedeEditar = useNivelAcceso() === 'edit';
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [acumulados, setAcumulados] = useState<Acumulado[]>([]);
+  const [acumulados, setAcumulados] = useState<ProductTotal[]>([]);
   const [ticketSeleccionado, setTicketSeleccionado] = useState<Ticket | null>(null);
-  const [detallesTicket, setDetallesTicket] = useState<DetalleTicket[]>([]);
+  const [detallesTicket, setDetallesTicket] = useState<TicketItem[]>([]);
   
   // Estados para el Historial de Cortes
   const [vistaHistorial, setVistaHistorial] = useState(false);
-  const [historialCortes, setHistorialCortes] = useState<Corte[]>([]);
+  const [historialCortes, setHistorialCortes] = useState<CashCut[]>([]);
 
   // Cargar el turno abierto: las ventas que todavia no pertenecen a ningun corte
   const cargarDatosCorte = async () => {
     try {
-      const turno = await window.pos.corteDatosDelTurno();
+      const turno = await window.pos.getShiftData();
       setTickets(turno.tickets);
-      setAcumulados(turno.acumulados);
+      setAcumulados(turno.totals);
     } catch (error) {
       console.error('Error al cargar datos del corte de caja:', error);
     }
@@ -27,7 +27,7 @@ export default function CorteCaja() {
 
   const cargarHistorialCortes = async () => {
     try {
-      const historial = await window.pos.corteHistorial();
+      const historial = await window.pos.listCashCuts();
       setHistorialCortes(historial || []);
     } catch (error) {
       console.error('Error al cargar historial de cortes:', error);
@@ -48,7 +48,7 @@ export default function CorteCaja() {
   const verDetalleTicket = async (ticket: Ticket) => {
     setTicketSeleccionado(ticket);
     try {
-      const productos = await window.pos.corteDetalleTicket(ticket.id);
+      const productos = await window.pos.getTicketItems(ticket.id);
       setDetallesTicket(productos || []);
     } catch (error) {
       console.error('Error al cargar detalles del ticket:', error);
@@ -59,21 +59,21 @@ export default function CorteCaja() {
   const totalTicketsDia = tickets.length;
 
   // FUNCIÓN ACTUALIZADA: Envía los datos directamente por IPC para abrir el explorador de archivos nativo
-  const exportarPDFCorte = async (datosCorte: DatosReporte, listaProductos: Acumulado[]) => {
+  const exportarPDFCorte = async (datosCorte: ReportData, listaProductos: ProductTotal[]) => {
     try {
-      if (!window.pos?.guardarPDF) {
+      if (!window.pos?.savePdf) {
         alert('La función de guardado PDF no está disponible.');
         return;
       }
 
       // Preparamos los datos completos para asegurar consistencia en ambos escenarios (Turno Actual / Historial)
       const payloadDatos = {
-        fecha_corte: datosCorte.fecha_corte || 'Turno Actual en Proceso',
+        cut_date: datosCorte.cut_date || 'Turno Actual en Proceso',
         total_tickets: datosCorte.total_tickets !== undefined ? datosCorte.total_tickets : totalTicketsDia,
-        ingreso_total: datosCorte.ingreso_total !== undefined ? datosCorte.ingreso_total : totalIngresosDia
+        total_income: datosCorte.total_income !== undefined ? datosCorte.total_income : totalIngresosDia
       };
 
-      const res = await window.pos.guardarPDF(payloadDatos, listaProductos);
+      const res = await window.pos.savePdf(payloadDatos, listaProductos);
 
       if (res && res.success) {
         alert('¡PDF guardado con éxito en:\n' + res.path);
@@ -98,7 +98,7 @@ export default function CorteCaja() {
 
     try {
       // El proceso principal calcula los totales y conserva las ventas.
-      await window.pos.corteRealizar();
+      await window.pos.closeShift();
 
       alert('¡Corte de caja realizado con éxito! Inicia un nuevo turno.');
 
@@ -152,7 +152,7 @@ export default function CorteCaja() {
 
               {/* Botón para Guardar PDF del Turno Actual */}
               <button 
-                onClick={() => exportarPDFCorte({ total_tickets: totalTicketsDia, ingreso_total: totalIngresosDia }, acumulados)}
+                onClick={() => exportarPDFCorte({ total_tickets: totalTicketsDia, total_income: totalIngresosDia }, acumulados)}
                 disabled={tickets.length === 0}
                 style={{ 
                   padding: '10px 12px', 
@@ -219,11 +219,11 @@ export default function CorteCaja() {
                   >
                     <div>
                       <div style={{ fontWeight: 'bold', fontSize: '14px' }}>Ticket #{t.id}</div>
-                      <div style={{ fontSize: '12px', color: '#666' }}>Hora: {t.creado_en}</div>
+                      <div style={{ fontSize: '12px', color: '#666' }}>Hora: {t.created_at}</div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
                       <div style={{ fontWeight: 'bold', color: '#28a745', fontSize: '15px' }}>${t.total.toFixed(2)}</div>
-                      <div style={{ fontSize: '11px', color: '#888' }}>Pagó con: ${t.pago_con.toFixed(2)} | Cambio: ${t.cambio.toFixed(2)}</div>
+                      <div style={{ fontSize: '11px', color: '#888' }}>Pagó con: ${t.amount_paid.toFixed(2)} | Cambio: ${t.change_due.toFixed(2)}</div>
                     </div>
                   </div>
                 ))
@@ -235,7 +235,7 @@ export default function CorteCaja() {
                 <div style={{ fontSize: '12px', fontWeight: 'bold', marginBottom: '5px' }}>Detalle del Ticket #{ticketSeleccionado.id}:</div>
                 {detallesTicket.map(d => (
                   <div key={d.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: '#444' }}>
-                    <span>{d.cantidad}x {d.nombre_producto}</span>
+                    <span>{d.quantity}x {d.product_name}</span>
                     <span>${d.subtotal.toFixed(2)}</span>
                   </div>
                 ))}
@@ -260,14 +260,14 @@ export default function CorteCaja() {
                   <tbody>
                     {acumulados.map((item, index) => (
                       <tr key={index} style={{ borderBottom: '1px solid #f0f0f0' }}>
-                        <td style={{ padding: '8px', fontWeight: 'bold' }}>{item.nombre_producto}</td>
+                        <td style={{ padding: '8px', fontWeight: 'bold' }}>{item.product_name}</td>
                         <td style={{ padding: '8px', textAlign: 'center' }}>
                           <span style={{ background: '#e2f0d9', color: '#155724', padding: '2px 6px', borderRadius: '4px', fontWeight: 'bold' }}>
-                            {item.total_vendidos} un.
+                            {item.total_quantity} un.
                           </span>
                         </td>
                         <td style={{ padding: '8px', textAlign: 'right', color: '#28a745', fontWeight: 'bold' }}>
-                          ${item.total_generado.toFixed(2)}
+                          ${item.total_amount.toFixed(2)}
                         </td>
                       </tr>
                     ))}
@@ -300,9 +300,9 @@ export default function CorteCaja() {
               </thead>
               <tbody>
                 {historialCortes.map(corte => {
-                  let productosHistorial: Acumulado[] = [];
+                  let productosHistorial: ProductTotal[] = [];
                   try {
-                    productosHistorial = corte.detalle_productos ? JSON.parse(corte.detalle_productos) : [];
+                    productosHistorial = corte.product_summary ? JSON.parse(corte.product_summary) : [];
                   } catch (e) {
                     productosHistorial = [];
                   }
@@ -310,14 +310,14 @@ export default function CorteCaja() {
                   return (
                     <tr key={corte.id} style={{ borderBottom: '1px solid #f0f0f0' }}>
                       <td style={{ padding: '12px', fontWeight: 'bold' }}>#{corte.id}</td>
-                      <td style={{ padding: '12px', color: '#444' }}>{corte.fecha_corte}</td>
+                      <td style={{ padding: '12px', color: '#444' }}>{corte.cut_date}</td>
                       <td style={{ padding: '12px', textAlign: 'center' }}>
                         <span style={{ background: '#e1f5fe', color: '#01579b', padding: '3px 8px', borderRadius: '4px', fontWeight: 'bold' }}>
                           {corte.total_tickets} tickets
                         </span>
                       </td>
                       <td style={{ padding: '12px', textAlign: 'right', color: '#28a745', fontWeight: 'bold', fontSize: '16px' }}>
-                        ${corte.ingreso_total.toFixed(2)}
+                        ${corte.total_income.toFixed(2)}
                       </td>
                       <td style={{ padding: '12px', textAlign: 'center' }}>
                         <button 

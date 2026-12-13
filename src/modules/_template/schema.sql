@@ -1,0 +1,13 @@
+-- This file runs ONLY ONCE, automatically, the first time someone
+-- activates this module from the gallery.
+--
+-- Golden rule: name your tables with the module prefix
+-- (e.g. inv_products, delivery_orders) so they never clash with the
+-- tables of another module.
+--
+-- Example:
+-- CREATE TABLE IF NOT EXISTS template_items (
+--   id INTEGER PRIMARY KEY AUTOINCREMENT,
+--   name TEXT NOT NULL,
+--   created_at TEXT NOT NULL DEFAULT (datetime('now'))
+-- );

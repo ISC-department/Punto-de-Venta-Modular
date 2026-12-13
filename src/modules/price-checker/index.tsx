@@ -1,22 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { useNivelAcceso } from '../../core/ContextoAcceso';
 import { mensajeDeError } from '../../core/errores';
-import type { ResultadoBusqueda } from '../../tipos';
+import type { SearchResult } from '../../types';
 
 export default function ChecadorPrecios() {
-  // 'ver' o 'editar', segun el rol del usuario que inicio sesion.
+  // 'view' o 'edit', segun el rol del usuario que inicio sesion.
   // Este es el patron que cualquier modulo nuevo puede copiar.
   const nivel = useNivelAcceso();
-  const puedeEditar = nivel === 'editar';
+  const puedeEditar = nivel === 'edit';
 
   const [busqueda, setBusqueda] = useState('');
-  const [productos, setProductos] = useState<ResultadoBusqueda[]>([]);
+  const [productos, setProductos] = useState<SearchResult[]>([]);
   const [nuevoNombre, setNuevoNombre] = useState('');
   const [nuevoPrecio, setNuevoPrecio] = useState('');
 
   async function cargarProductos(texto: string) {
     // El servicio busca en la tabla del checador y en la del almacen
-    const filas = await window.pos.checadorBuscar(texto);
+    const filas = await window.pos.searchPrices(texto);
     setProductos(filas || []);
   }
 
@@ -34,7 +34,7 @@ export default function ChecadorPrecios() {
     e.preventDefault();
     if (!nuevoNombre || !nuevoPrecio) return;
     try {
-      await window.pos.checadorGuardar({ nombre: nuevoNombre, precio: nuevoPrecio });
+      await window.pos.savePriceProduct({ name: nuevoNombre, price: nuevoPrecio });
       setNuevoNombre('');
       setNuevoPrecio('');
       cargarProductos(busqueda);
@@ -86,10 +86,10 @@ export default function ChecadorPrecios() {
         </thead>
         <tbody>
           {productos.map((p, index) => (
-            <tr key={p.codigo + '-' + index}>
-              <td>{p.codigo}</td>
-              <td>{p.nombre}</td>
-              <td>${p.precio ? p.precio.toFixed(2) : '0.00'}</td>
+            <tr key={p.code + '-' + index}>
+              <td>{p.code}</td>
+              <td>{p.name}</td>
+              <td>${p.price ? p.price.toFixed(2) : '0.00'}</td>
             </tr>
           ))}
           {productos.length === 0 && (

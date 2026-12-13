@@ -1,15 +1,15 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import {
-  iniciarSesionPorPin,
-  crearUsuario,
-  cambiarActivoUsuario,
-  listarUsuarios,
-  listarRoles,
-  crearRol,
-  asignarPermiso,
-  listarPermisosDeRol,
-  nivelDeAcceso,
-  mapaDeAccesos,
+  loginWithPin,
+  createUser,
+  setUserActive,
+  listUsers,
+  listRoles,
+  createRole,
+  setPermission,
+  listRolePermissions,
+  getAccessLevel,
+  getAccessMap,
 } from '../../electron/db.js';
 import { createTestDb, removeTestDb } from '../helpers/testDb.js';
 
@@ -25,102 +25,102 @@ afterAll(() => {
 
 describe('login with PIN', () => {
   it('lets the default admin in with 1234', () => {
-    const result = iniciarSesionPorPin('1234');
+    const result = loginWithPin('1234');
     expect(result.ok).toBe(true);
-    expect(result.usuario.nombre).toBe('Admin');
-    expect(result.usuario.es_admin).toBe(1);
+    expect(result.user.name).toBe('Admin');
+    expect(result.user.is_admin).toBe(1);
   });
 
   it('never returns the PIN hash or salt', () => {
-    const result = iniciarSesionPorPin('1234');
-    expect(result.usuario.pin_hash).toBeUndefined();
-    expect(result.usuario.pin_sal).toBeUndefined();
+    const result = loginWithPin('1234');
+    expect(result.user.pin_hash).toBeUndefined();
+    expect(result.user.pin_salt).toBeUndefined();
   });
 
   it('rejects a wrong PIN', () => {
-    expect(iniciarSesionPorPin('0000').ok).toBe(false);
+    expect(loginWithPin('0000').ok).toBe(false);
   });
 
   it('rejects an empty PIN', () => {
-    expect(iniciarSesionPorPin('').ok).toBe(false);
+    expect(loginWithPin('').ok).toBe(false);
   });
 });
 
 describe('users and roles', () => {
   it('creates a cashier that can log in with its own PIN', () => {
-    const roles = listarRoles();
+    const roles = listRoles();
     let cashierRole = null;
     for (let i = 0; i < roles.length; i++) {
-      if (roles[i].nombre === 'Cajero') cashierRole = roles[i];
+      if (roles[i].name === 'Cajero') cashierRole = roles[i];
     }
     expect(cashierRole).not.toBeNull();
 
-    crearUsuario({ nombre: 'Ana', pin: '4321', idRol: cashierRole.id });
-    const result = iniciarSesionPorPin('4321');
+    createUser({ name: 'Ana', pin: '4321', roleId: cashierRole.id });
+    const result = loginWithPin('4321');
     expect(result.ok).toBe(true);
-    expect(result.usuario.rol).toBe('Cajero');
-    expect(result.usuario.es_admin).toBe(0);
+    expect(result.user.role).toBe('Cajero');
+    expect(result.user.is_admin).toBe(0);
   });
 
   it('does not let a disabled user in, and lets them back when re-enabled', () => {
-    const users = listarUsuarios();
+    const users = listUsers();
     let ana = null;
     for (let i = 0; i < users.length; i++) {
-      if (users[i].nombre === 'Ana') ana = users[i];
+      if (users[i].name === 'Ana') ana = users[i];
     }
 
-    cambiarActivoUsuario(ana.id, false);
-    expect(iniciarSesionPorPin('4321').ok).toBe(false);
+    setUserActive(ana.id, false);
+    expect(loginWithPin('4321').ok).toBe(false);
 
-    cambiarActivoUsuario(ana.id, true);
-    expect(iniciarSesionPorPin('4321').ok).toBe(true);
+    setUserActive(ana.id, true);
+    expect(loginWithPin('4321').ok).toBe(true);
   });
 
   it('creates a new role', () => {
-    const result = crearRol('Supervisor');
+    const result = createRole('Supervisor');
     expect(result).toBeTruthy();
-    const names = listarRoles().map((r) => r.nombre);
+    const names = listRoles().map((r) => r.name);
     expect(names).toContain('Supervisor');
   });
 });
 
 describe('permissions per module', () => {
-  it('gives the admin "editar" on every module without a permission row', () => {
-    const admin = iniciarSesionPorPin('1234').usuario;
-    expect(nivelDeAcceso(admin.id_rol, 'Almacen')).toBe('editar');
-    expect(nivelDeAcceso(admin.id_rol, 'Ventas')).toBe('editar');
+  it('gives the admin "edit" on every module without a permission row', () => {
+    const admin = loginWithPin('1234').user;
+    expect(getAccessLevel(admin.role_id, 'inventory')).toBe('edit');
+    expect(getAccessLevel(admin.role_id, 'sales')).toBe('edit');
   });
 
-  it('gives a new cashier "ninguno" until someone grants access', () => {
-    const cashier = iniciarSesionPorPin('4321').usuario;
-    expect(nivelDeAcceso(cashier.id_rol, 'Ventas')).toBe('ninguno');
+  it('gives a new cashier "none" until someone grants access', () => {
+    const cashier = loginWithPin('4321').user;
+    expect(getAccessLevel(cashier.role_id, 'sales')).toBe('none');
   });
 
   it('applies the level that the admin grants', () => {
-    const cashier = iniciarSesionPorPin('4321').usuario;
-    asignarPermiso(cashier.id_rol, 'Ventas', 'editar');
-    asignarPermiso(cashier.id_rol, 'Almacen', 'ver');
+    const cashier = loginWithPin('4321').user;
+    setPermission(cashier.role_id, 'sales', 'edit');
+    setPermission(cashier.role_id, 'inventory', 'view');
 
-    expect(nivelDeAcceso(cashier.id_rol, 'Ventas')).toBe('editar');
-    expect(nivelDeAcceso(cashier.id_rol, 'Almacen')).toBe('ver');
-    expect(nivelDeAcceso(cashier.id_rol, 'CorteCaja')).toBe('ninguno');
+    expect(getAccessLevel(cashier.role_id, 'sales')).toBe('edit');
+    expect(getAccessLevel(cashier.role_id, 'inventory')).toBe('view');
+    expect(getAccessLevel(cashier.role_id, 'cash-cut')).toBe('none');
   });
 
   it('can lower a level that was granted before', () => {
-    const cashier = iniciarSesionPorPin('4321').usuario;
-    asignarPermiso(cashier.id_rol, 'Ventas', 'ver');
-    expect(nivelDeAcceso(cashier.id_rol, 'Ventas')).toBe('ver');
+    const cashier = loginWithPin('4321').user;
+    setPermission(cashier.role_id, 'sales', 'view');
+    expect(getAccessLevel(cashier.role_id, 'sales')).toBe('view');
   });
 
   it('builds the access map for the sidebar in one call', () => {
-    const cashier = iniciarSesionPorPin('4321').usuario;
-    const map = mapaDeAccesos(cashier.id_rol, ['Ventas', 'Almacen', 'CorteCaja']);
-    expect(map).toEqual({ Ventas: 'ver', Almacen: 'ver', CorteCaja: 'ninguno' });
+    const cashier = loginWithPin('4321').user;
+    const map = getAccessMap(cashier.role_id, ['sales', 'inventory', 'cash-cut']);
+    expect(map).toEqual({ sales: 'view', inventory: 'view', 'cash-cut': 'none' });
   });
 
   it('lists the permissions of a role', () => {
-    const cashier = iniciarSesionPorPin('4321').usuario;
-    const rows = listarPermisosDeRol(cashier.id_rol);
+    const cashier = loginWithPin('4321').user;
+    const rows = listRolePermissions(cashier.role_id);
     expect(rows.length).toBeGreaterThanOrEqual(2);
   });
 });

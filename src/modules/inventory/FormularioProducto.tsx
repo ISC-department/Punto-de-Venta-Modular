@@ -1,43 +1,43 @@
 import React, { useState, useEffect } from 'react';
-import type { FormularioDatos, ProductoAlmacen, ProductoChecador } from '../../tipos';
+import type { ProductFormData, InventoryProduct, PriceProduct } from '../../types';
 
 interface Props {
   modo: 'almacen' | 'checador';
-  productoEditar: (Partial<ProductoAlmacen> & Partial<ProductoChecador>) | null;
-  onGuardar: (datos: FormularioDatos) => void;
+  productoEditar: (Partial<InventoryProduct> & Partial<PriceProduct>) | null;
+  onGuardar: (datos: ProductFormData) => void;
   onCancelar: () => void;
 }
 
 export default function FormularioProducto({ modo, productoEditar, onGuardar, onCancelar }: Props) {
-  const [form, setForm] = useState<FormularioDatos>({ codigo: '', nombre: '', stock: '', minimo: '', precio: '' });
+  const [form, setForm] = useState<ProductFormData>({ code: '', name: '', stock: '', minStock: '', price: '' });
 
   useEffect(() => {
     if (productoEditar) {
       if (modo === 'almacen') {
         setForm({
-          codigo: productoEditar.codigo_barras || '',
-          nombre: productoEditar.nombre || '',
-          stock: productoEditar.stock_actual ?? '',
-          minimo: productoEditar.stock_minimo ?? '',
-          precio: productoEditar.precio_venta ?? ''
+          code: productoEditar.barcode || '',
+          name: productoEditar.name || '',
+          stock: productoEditar.stock ?? '',
+          minStock: productoEditar.min_stock ?? '',
+          price: productoEditar.sale_price ?? ''
         });
       } else {
         setForm({
-          codigo: productoEditar.codigo || '',
-          nombre: productoEditar.nombre || '',
+          code: productoEditar.code || '',
+          name: productoEditar.name || '',
           stock: '',
-          minimo: '',
-          precio: productoEditar.precio ?? ''
+          minStock: '',
+          price: productoEditar.price ?? ''
         });
       }
     } else {
-      setForm({ codigo: '', nombre: '', stock: '', minimo: '', precio: '' });
+      setForm({ code: '', name: '', stock: '', minStock: '', price: '' });
     }
   }, [productoEditar, modo]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.codigo || !form.nombre || (modo === 'almacen' && form.stock === '')) {
+    if (!form.code || !form.name || (modo === 'almacen' && form.stock === '')) {
       alert('Por favor completa los campos obligatorios.');
       return;
     }
@@ -49,22 +49,22 @@ export default function FormularioProducto({ modo, productoEditar, onGuardar, on
       <h3>
         {productoEditar 
           ? (modo === 'almacen' ? '✏️ Modificar Producto de Almacén' : '✏️ Modificar Producto de Checador') 
-          : (modo === 'almacen' ? 'Registrar Nuevo Producto en Almacén' : 'Registrar en Checador (chp_productos)')}
+          : (modo === 'almacen' ? 'Registrar Nuevo Producto en Almacén' : 'Registrar en Checador (pc_products)')}
       </h3>
       
       <div style={{ display: 'grid', gridTemplateColumns: modo === 'almacen' ? 'repeat(5, 1fr)' : 'repeat(3, 1fr)', gap: '10px', marginTop: '10px' }}>
         <input 
           type="text" 
           placeholder="Código" 
-          value={form.codigo} 
-          onChange={e => setForm({...form, codigo: e.target.value})} 
+          value={form.code} 
+          onChange={e => setForm({...form, code: e.target.value})} 
           required 
         />
         <input 
           type="text" 
           placeholder="Nombre del producto" 
-          value={form.nombre} 
-          onChange={e => setForm({...form, nombre: e.target.value})} 
+          value={form.name} 
+          onChange={e => setForm({...form, name: e.target.value})} 
           required 
         />
         
@@ -80,8 +80,8 @@ export default function FormularioProducto({ modo, productoEditar, onGuardar, on
             <input 
               type="number" 
               placeholder="Stock mínimo" 
-              value={form.minimo} 
-              onChange={e => setForm({...form, minimo: e.target.value})} 
+              value={form.minStock} 
+              onChange={e => setForm({...form, minStock: e.target.value})} 
             />
           </>
         )}
@@ -90,8 +90,8 @@ export default function FormularioProducto({ modo, productoEditar, onGuardar, on
           type="number" 
           step="0.01" 
           placeholder="Precio" 
-          value={form.precio} 
-          onChange={e => setForm({...form, precio: e.target.value})} 
+          value={form.price} 
+          onChange={e => setForm({...form, price: e.target.value})} 
           required={modo === 'checador'} 
         />
       </div>

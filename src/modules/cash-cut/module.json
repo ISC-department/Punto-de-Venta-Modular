@@ -1,0 +1,6 @@
+{
+  "name": "Corte de Caja",
+  "description": "Consulta los tickets del día, el dinero en caja y el acumulado de productos vendidos.",
+  "icon": "ti-bar-chart",
+  "version": "1.0.0"
+}

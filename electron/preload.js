@@ -1,76 +1,47 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-// 1. Definimos todas las funciones base de forma plana
-const api = {
-  // Catálogo y control de módulos
-  modulosCatalogo: () => ipcRenderer.invoke('modulos:catalogo'),
-  obtenerCatalogoModulos: () => ipcRenderer.invoke('modulos:catalogo'),
-  
-  modulosActivos: () => ipcRenderer.invoke('modulos:activos'),
-  obtenerModulosActivos: () => ipcRenderer.invoke('modulos:activos'),
-  
-  activarModulo: (idModulo) => ipcRenderer.invoke('modulos:activar', idModulo),
-  desactivarModulo: (idModulo) => ipcRenderer.invoke('modulos:desactivar', idModulo),
+// Everything the interface can ask the main process to do.
+contextBridge.exposeInMainWorld('pos', {
+  // Modules
+  getModuleCatalog: () => ipcRenderer.invoke('modules:catalog'),
+  getActiveModules: () => ipcRenderer.invoke('modules:active'),
+  activateModule: (moduleId) => ipcRenderer.invoke('modules:activate', moduleId),
+  deactivateModule: (moduleId) => ipcRenderer.invoke('modules:deactivate', moduleId),
 
-  // Autenticación
-  iniciarSesion: (pin) => ipcRenderer.invoke('auth:iniciarSesion', pin),
+  // Authentication
+  login: (pin) => ipcRenderer.invoke('auth:login', pin),
+  logout: () => ipcRenderer.invoke('auth:logout'),
 
-  // Module services
-  almacenListar: () => ipcRenderer.invoke('almacen:listar'),
-  almacenGuardar: (datos) => ipcRenderer.invoke('almacen:guardar', datos),
-  almacenEliminar: (id) => ipcRenderer.invoke('almacen:eliminar', id),
-  checadorBuscar: (texto) => ipcRenderer.invoke('checador:buscar', texto),
-  checadorListarTodos: () => ipcRenderer.invoke('checador:listarTodos'),
-  checadorGuardar: (datos) => ipcRenderer.invoke('checador:guardar', datos),
-  checadorEliminar: (id) => ipcRenderer.invoke('checador:eliminar', id),
-  ventasProductosDisponibles: () => ipcRenderer.invoke('ventas:productosDisponibles'),
-  ventasRegistrar: (datos) => ipcRenderer.invoke('ventas:registrar', datos),
-  corteDatosDelTurno: () => ipcRenderer.invoke('corte:datosDelTurno'),
-  corteHistorial: () => ipcRenderer.invoke('corte:historial'),
-  corteDetalleTicket: (idVenta) => ipcRenderer.invoke('corte:detalleTicket', idVenta),
-  corteRealizar: () => ipcRenderer.invoke('corte:realizar'),
-  cerrarSesion: () => ipcRenderer.invoke('auth:cerrarSesion'),
+  // Administration (users, roles and permissions)
+  listUsers: () => ipcRenderer.invoke('admin:listUsers'),
+  createUser: (data) => ipcRenderer.invoke('admin:createUser', data),
+  setUserActive: (userId, active) => ipcRenderer.invoke('admin:setUserActive', { userId, active }),
+  listRoles: () => ipcRenderer.invoke('admin:listRoles'),
+  createRole: (name) => ipcRenderer.invoke('admin:createRole', name),
+  listRolePermissions: (roleId) => ipcRenderer.invoke('admin:listRolePermissions', roleId),
+  setPermission: (roleId, moduleId, level) =>
+    ipcRenderer.invoke('admin:setPermission', { roleId, moduleId, level }),
+  getAccessMap: (roleId, moduleIds) => ipcRenderer.invoke('admin:getAccessMap', { roleId, moduleIds }),
 
-  // Administración (Usuarios, Roles y Permisos)
-  listarUsuarios: () => ipcRenderer.invoke('admin:listarUsuarios'),
-  obtenerUsuarios: () => ipcRenderer.invoke('admin:listarUsuarios'),
-  crearUsuario: (datos) => ipcRenderer.invoke('admin:crearUsuario', datos),
-  cambiarActivoUsuario: (idUsuario, activo) => ipcRenderer.invoke('admin:cambiarActivoUsuario', { idUsuario, activo }),
-  
-  listarRoles: () => ipcRenderer.invoke('admin:listarRoles'),
-  obtenerRoles: () => ipcRenderer.invoke('admin:listarRoles'),
-  crearRol: (nombre) => ipcRenderer.invoke('admin:crearRol', nombre),
-  
-  listarPermisosDeRol: (idRol) => ipcRenderer.invoke('admin:listarPermisosDeRol', idRol),
-  obtenerPermisosDeRol: (idRol) => ipcRenderer.invoke('admin:listarPermisosDeRol', idRol),
-  asignarPermiso: (idRol, idModulo, nivel) => ipcRenderer.invoke('admin:asignarPermiso', { idRol, idModulo, nivel }),
-  
-  mapaDeAccesos: (idRol, idsModulos) => ipcRenderer.invoke('admin:mapaDeAccesos', { idRol, idsModulos }),
-  obtenerMapaDeAccesos: (idRol, idsModulos) => ipcRenderer.invoke('admin:mapaDeAccesos', { idRol, idsModulos }),
+  // Inventory
+  listInventory: () => ipcRenderer.invoke('inventory:list'),
+  saveInventoryProduct: (data) => ipcRenderer.invoke('inventory:save', data),
+  deleteInventoryProduct: (id) => ipcRenderer.invoke('inventory:delete', id),
 
-  // Exportación a PDF para la USB
-  guardarPDF: (datosCorte, listaProductos) => ipcRenderer.invoke('solicitar-guardar-pdf', datosCorte, listaProductos)
-};
+  // Price checker
+  searchPrices: (text) => ipcRenderer.invoke('prices:search', text),
+  listPriceProducts: () => ipcRenderer.invoke('prices:list'),
+  savePriceProduct: (data) => ipcRenderer.invoke('prices:save', data),
+  deletePriceProduct: (id) => ipcRenderer.invoke('prices:delete', id),
 
-// 2. Añadimos namespaces anidados por si App.tsx los llama como window.pos.admin.mapaDeAccesos
-api.admin = {
-  listarUsuarios: api.listarUsuarios,
-  crearUsuario: api.crearUsuario,
-  cambiarActivoUsuario: api.cambiarActivoUsuario,
-  listarRoles: api.listarRoles,
-  crearRol: api.crearRol,
-  listarPermisosDeRol: api.listarPermisosDeRol,
-  asignarPermiso: api.asignarPermiso,
-  mapaDeAccesos: api.mapaDeAccesos,
-  obtenerMapaDeAccesos: api.obtenerMapaDeAccesos
-};
+  // Sales
+  listAvailableProducts: () => ipcRenderer.invoke('sales:availableProducts'),
+  registerSale: (data) => ipcRenderer.invoke('sales:register', data),
 
-api.modulos = {
-  catalogo: api.modulosCatalogo,
-  activos: api.modulosActivos,
-  activar: api.activarModulo,
-  desactivar: api.desactivarModulo
-};
-
-// 3. Exponemos el objeto completo al mundo global de React
-contextBridge.exposeInMainWorld('pos', api);
+  // Cash register closing
+  getShiftData: () => ipcRenderer.invoke('cashCut:shiftData'),
+  listCashCuts: () => ipcRenderer.invoke('cashCut:history'),
+  getTicketItems: (saleId) => ipcRenderer.invoke('cashCut:ticketItems', saleId),
+  closeShift: () => ipcRenderer.invoke('cashCut:close'),
+  savePdf: (cutData, products) => ipcRenderer.invoke('cashCut:savePdf', cutData, products),
+});

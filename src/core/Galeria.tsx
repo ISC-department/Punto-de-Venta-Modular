@@ -1,8 +1,8 @@
 import React from 'react';
-import type { Modulo } from '../tipos';
+import type { Module } from '../types';
 
 interface Props {
-  catalogo: Modulo[];
+  catalogo: Module[];
   activos: string[];
   onActivar: (idModulo: string) => void;
   onDesactivar: (idModulo: string) => void;
@@ -33,9 +33,9 @@ export default function Galeria({ catalogo, activos, onActivar, onDesactivar, es
           const estaActivo = activos.includes(modulo.id);
           return (
             <div key={modulo.id} className="tarjeta-modulo">
-              <i className={`ti ${modulo.icono || 'ti-puzzle'} icono-tarjeta`} />
-              <h3>{modulo.nombre}</h3>
-              <p>{modulo.descripcion}</p>
+              <i className={`ti ${modulo.icon || 'ti-puzzle'} icono-tarjeta`} />
+              <h3>{modulo.name}</h3>
+              <p>{modulo.description}</p>
               {estaActivo ? (
                 <button className="boton boton-secundario" onClick={() => onDesactivar(modulo.id)}>
                   Desactivar
@@ -51,7 +51,7 @@ export default function Galeria({ catalogo, activos, onActivar, onDesactivar, es
 
         {catalogo.length === 0 && (
           <p className="texto-tenue">
-            No hay módulos en src/modules todavía. Sigue la plantilla en src/modules/_plantilla
+            No hay módulos en src/modules todavía. Sigue la plantilla en src/modules/_template
             para crear el primero.
           </p>
         )}

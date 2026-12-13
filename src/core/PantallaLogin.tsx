@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import type { Usuario } from '../tipos';
+import type { User } from '../types';
 
-export default function PantallaLogin({ onIniciarSesion }: { onIniciarSesion: (usuario: Usuario) => void }) {
+export default function PantallaLogin({ onIniciarSesion }: { onIniciarSesion: (usuario: User) => void }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [verificando, setVerificando] = useState(false);
@@ -32,20 +32,20 @@ export default function PantallaLogin({ onIniciarSesion }: { onIniciarSesion: (u
       return;
     }
     setVerificando(true);
-    const resultado = await window.pos.iniciarSesion(pin);
+    const resultado = await window.pos.login(pin);
     setVerificando(false);
 
     if (!resultado.ok) {
-      if (resultado.bloqueado) {
-        setSegundosBloqueo(resultado.segundos);
+      if (resultado.locked) {
+        setSegundosBloqueo(resultado.seconds);
         setError('');
       } else {
-        setError(`PIN incorrecto. Intentos restantes: ${resultado.intentosRestantes}`);
+        setError(`PIN incorrecto. Intentos restantes: ${resultado.attemptsLeft}`);
       }
       setPin('');
       return;
     }
-    onIniciarSesion(resultado.usuario);
+    onIniciarSesion(resultado.user);
   }
 
   return (
