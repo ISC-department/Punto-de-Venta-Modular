@@ -42,8 +42,8 @@ electron/          # El "backend" de escritorio: ventana, base de datos, IPC
 src/
   core/              # El shell de la app: barra lateral, galería, registro de módulos
   modules/           # Un módulo = una carpeta aquí
-    checador-precios/   # Módulo de ejemplo, ya funcional
-    _plantilla/          # Cópiala para crear un módulo nuevo
+    price-checker/      # Módulo de ejemplo, ya funcional
+    _template/           # Cópiala para crear un módulo nuevo
 ```
 
 ## Multiusuario y permisos por rol
@@ -81,19 +81,19 @@ export default function MiModulo() {
 
 El núcleo ya garantiza que el componente del módulo solo se monta si el usuario
 tiene al menos `ver` — dentro del módulo solo hace falta decidir qué ocultar
-cuando el nivel no llega a `editar`. Mira `src/modules/checador-precios/index.jsx`
+cuando el nivel no llega a `editar`. Mira `src/modules/price-checker/index.jsx`
 para un ejemplo real (oculta el formulario de agregar producto si es `ver`).
 
 ## Cómo agregar un módulo nuevo
 
-1. Copia la carpeta `src/modules/_plantilla` y renómbrala (ej. `src/modules/inventario`).
+1. Copia la carpeta `src/modules/_template` y renómbrala (ej. `src/modules/delivery`).
 2. Edita `module.json`: nombre, descripción, ícono (usa nombres de
    [Tabler Icons](https://tabler.io/icons), ej. `"ti-package"`).
 3. Si tu módulo necesita guardar datos, define sus tablas en `schema.sql`.
    Usa un prefijo único para tus tablas (ej. `inv_productos`, `inv_movimientos`)
    para que nunca choquen con las de otro módulo.
 4. Construye tu pantalla en `index.jsx`. Las pantallas no mandan SQL: para leer o escribir
-   en tus tablas agrega una función en `electron/servicios.js`, regístrala en
+   en tus tablas agrega una función en `electron/services.js`, regístrala en
    `electron/main.js` (con su validación de permisos) y expónla en `electron/preload.js`.
 5. Corre `npm run dev`. Tu módulo aparece automáticamente en la galería, listo para
    activarse. No hay que registrar nada a mano en el núcleo.
@@ -101,7 +101,7 @@ para un ejemplo real (oculta el formulario de agregar producto si es `ver`).
 ## Por qué esta arquitectura
 
 - **El núcleo nunca conoce el contenido de un módulo.** Solo sabe su id, nombre e
-  ícono (desde `module.json`) y si está activo o no (tabla `modulos_activos`).
+  ícono (desde `module.json`) y si está activo o no (tabla `active_modules`).
   Esto significa que puedes borrar un módulo entero sin romper nada más.
 - **Activar un módulo corre su `schema.sql` una sola vez**, de forma automática.
   Desactivarlo solo lo oculta — tus datos siguen ahí si lo vuelves a activar.

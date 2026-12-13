@@ -4,73 +4,73 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   initDatabase,
-  listarModulosActivos,
-  activarModulo,
-  desactivarModulo,
-  iniciarSesionPorPin,
-  listarUsuarios,
-  crearUsuario,
-  cambiarActivoUsuario,
-  listarRoles,
-  crearRol,
-  listarPermisosDeRol,
-  asignarPermiso,
-  mapaDeAccesos,
-  nivelDeAcceso,
+  listActiveModules,
+  activateModule,
+  deactivateModule,
+  loginWithPin,
+  listUsers,
+  createUser,
+  setUserActive,
+  listRoles,
+  createRole,
+  listRolePermissions,
+  setPermission,
+  getAccessMap,
+  getAccessLevel,
 } from './db.js';
 import {
-  almacenListar, almacenGuardar, almacenEliminar,
-  checadorBuscar, checadorListarTodos, checadorGuardar, checadorEliminar,
-  ventasProductosDisponibles, ventasRegistrar,
-  corteDatosDelTurno, corteHistorial, corteDetalleTicket, corteRealizar,
-} from './servicios.js';
-import { listarModulosDisponibles } from './moduleLoader.js';
-import { crearLimitador } from './limiteIntentos.js';
+  listInventory, saveInventoryProduct, deleteInventoryProduct,
+  searchPrices, listPriceProducts, savePriceProduct, deletePriceProduct,
+  listAvailableProducts, registerSale,
+  getShiftData, listCashCuts, getTicketItems, closeShift,
+} from './services.js';
+import { listAvailableModules } from './moduleLoader.js';
+import { createLimiter } from './loginLimiter.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // POS_E2E=1 makes the E2E tests load the built files (dist/) instead of the Vite dev server.
-const esDev = !app.isPackaged && process.env.POS_E2E !== '1';
+const isDev = !app.isPackaged && process.env.POS_E2E !== '1';
 
-let ventanaPrincipal;
+let mainWindow;
 
 // Logged-in user. It lives in the main process so that
 // the interface cannot falsely claim that the user is an administrator.
-let usuarioActual = null;
+let currentUser = null;
 
-const intentarLogin = crearLimitador();
+const attemptLogin = createLimiter();
 
-function exigirAdmin() {
-  if (usuarioActual === null || usuarioActual.es_admin !== 1) {
+function requireAdmin() {
+  if (currentUser === null || currentUser.is_admin !== 1) {
     throw new Error('No autorizado: se requiere rol de administrador');
   }
 }
 
 // Returns true if there is a session and the role has the required module access level.
-function tieneNivel(idModulo, nivelNecesario) {
-  if (usuarioActual === null) return false;
-  const nivel = nivelDeAcceso(usuarioActual.id_rol, idModulo);
-  if (nivelNecesario === 'ver') return nivel === 'ver' || nivel === 'editar';
-  return nivel === 'editar';
+function hasLevel(moduleId, requiredLevel) {
+  if (currentUser === null) return false;
+  const level = getAccessLevel(currentUser.role_id, moduleId);
+  if (requiredLevel === 'view') return level === 'view' || level === 'edit';
+  return level === 'edit';
 }
 
-function exigirNivel(idModulo, nivelNecesario) {
-  if (usuarioActual === null) throw new Error('Debes iniciar sesion');
-  if (!tieneNivel(idModulo, nivelNecesario)) {
-    throw new Error('No tienes permiso para esta operacion');
+function requireLevel(moduleId, requiredLevel) {
+  if (currentUser === null) throw new Error('Debes iniciar sesión');
+  if (!hasLevel(moduleId, requiredLevel)) {
+    throw new Error('No tienes permiso para esta operación');
   }
 }
 
 // The price checker is available from its own module and from Inventory's checker mode.
-function exigirChecador(nivelNecesario) {
-  if (usuarioActual === null) throw new Error('Debes iniciar sesion');
-  if (!tieneNivel('checador-precios', nivelNecesario) && !tieneNivel('Almacen', nivelNecesario)) {
-    throw new Error('No tienes permiso para esta operacion');
+function requirePriceChecker(requiredLevel) {
+  if (currentUser === null) throw new Error('Debes iniciar sesión');
+  if (!hasLevel('price-checker', requiredLevel) && !hasLevel('inventory', requiredLevel)) {
+    throw new Error('No tienes permiso para esta operación');
   }
 }
 
 // Escape special characters so text is not interpreted as HTML.
-function escaparHtml(texto) {
-  return String(texto)
+function escapeHtml(text) {
+  return String(text)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -78,8 +78,8 @@ function escaparHtml(texto) {
     .replace(/'/g, '&#39;');
 }
 
-function crearVentana() {
-  ventanaPrincipal = new BrowserWindow({
+function createWindow() {
+  mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
     minWidth: 900,
@@ -92,20 +92,20 @@ function crearVentana() {
     },
   });
 
-  if (esDev) {
-    ventanaPrincipal.loadURL('http://localhost:5173');
-    ventanaPrincipal.webContents.openDevTools();
+  if (isDev) {
+    mainWindow.loadURL('http://localhost:5173');
+    mainWindow.webContents.openDevTools();
   } else {
-    ventanaPrincipal.loadFile(path.join(__dirname, '../dist/index.html'));
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
   }
 }
 
 app.whenReady().then(() => {
   initDatabase(app.getPath('userData'));
-  crearVentana();
+  createWindow();
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) crearVentana();
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
@@ -116,140 +116,140 @@ app.on('window-all-closed', () => {
 // --- Bridge between the React core and the file system/database ---
 
 // Returns the module catalog from /src/modules (whether active or inactive)
-ipcMain.handle('modulos:catalogo', () => listarModulosDisponibles());
+ipcMain.handle('modules:catalog', () => listAvailableModules());
 
 // Returns only the IDs of modules that are active in this business
-ipcMain.handle('modulos:activos', () => listarModulosActivos());
+ipcMain.handle('modules:active', () => listActiveModules());
 
 // Activates a module: runs its schema.sql (if present) and marks it as active
-ipcMain.handle('modulos:activar', (_evento, idModulo) => {
-  exigirAdmin();
-  return activarModulo(idModulo);
+ipcMain.handle('modules:activate', (_event, moduleId) => {
+  requireAdmin();
+  return activateModule(moduleId);
 });
 
 // Deactivates a module (it keeps the data and only hides it from the dashboard)
-ipcMain.handle('modulos:desactivar', (_evento, idModulo) => {
-  exigirAdmin();
-  return desactivarModulo(idModulo);
+ipcMain.handle('modules:deactivate', (_event, moduleId) => {
+  requireAdmin();
+  return deactivateModule(moduleId);
 });
 
 // --- Authentication ---
 // Store the signed-in user in the main process
-ipcMain.handle('auth:iniciarSesion', (_evento, pin) => {
-  const resultado = intentarLogin(() => iniciarSesionPorPin(String(pin)));
-  if (resultado.ok) {
-    usuarioActual = resultado.usuario;
+ipcMain.handle('auth:login', (_event, pin) => {
+  const result = attemptLogin(() => loginWithPin(String(pin)));
+  if (result.ok) {
+    currentUser = result.user;
   } else {
-    usuarioActual = null;
+    currentUser = null;
   }
-  return resultado;
+  return result;
 });
 
-ipcMain.handle('auth:cerrarSesion', () => {
-  usuarioActual = null;
+ipcMain.handle('auth:logout', () => {
+  currentUser = null;
   return true;
 });
 
 // --- Administration: users, roles, and permissions ---
-ipcMain.handle('admin:listarUsuarios', () => listarUsuarios());
-ipcMain.handle('admin:crearUsuario', (_evento, datos) => {
-  exigirAdmin();
-  return crearUsuario(datos);
+ipcMain.handle('admin:listUsers', () => listUsers());
+ipcMain.handle('admin:createUser', (_event, data) => {
+  requireAdmin();
+  return createUser(data);
 });
-ipcMain.handle('admin:cambiarActivoUsuario', (_evento, { idUsuario, activo }) => {
-  exigirAdmin();
-  return cambiarActivoUsuario(idUsuario, activo);
+ipcMain.handle('admin:setUserActive', (_event, { userId, active }) => {
+  requireAdmin();
+  return setUserActive(userId, active);
 });
-ipcMain.handle('admin:listarRoles', () => listarRoles());
-ipcMain.handle('admin:crearRol', (_evento, nombre) => {
-  exigirAdmin();
-  return crearRol(nombre);
+ipcMain.handle('admin:listRoles', () => listRoles());
+ipcMain.handle('admin:createRole', (_event, name) => {
+  requireAdmin();
+  return createRole(name);
 });
-ipcMain.handle('admin:listarPermisosDeRol', (_evento, idRol) => listarPermisosDeRol(idRol));
-ipcMain.handle('admin:asignarPermiso', (_evento, { idRol, idModulo, nivel }) => {
-  exigirAdmin();
-  return asignarPermiso(idRol, idModulo, nivel);
+ipcMain.handle('admin:listRolePermissions', (_event, roleId) => listRolePermissions(roleId));
+ipcMain.handle('admin:setPermission', (_event, { roleId, moduleId, level }) => {
+  requireAdmin();
+  return setPermission(roleId, moduleId, level);
 });
-ipcMain.handle('admin:mapaDeAccesos', (_evento, { idRol, idsModulos }) =>
-  mapaDeAccesos(idRol, idsModulos)
+ipcMain.handle('admin:getAccessMap', (_event, { roleId, moduleIds }) =>
+  getAccessMap(roleId, moduleIds)
 );
 
 // --- Module services (replacing free-form SQL) ---
-ipcMain.handle('almacen:listar', () => {
-  exigirNivel('Almacen', 'ver');
-  return almacenListar();
+ipcMain.handle('inventory:list', () => {
+  requireLevel('inventory', 'view');
+  return listInventory();
 });
-ipcMain.handle('almacen:guardar', (_evento, datos) => {
-  exigirNivel('Almacen', 'editar');
-  return almacenGuardar(datos);
+ipcMain.handle('inventory:save', (_event, data) => {
+  requireLevel('inventory', 'edit');
+  return saveInventoryProduct(data);
 });
-ipcMain.handle('almacen:eliminar', (_evento, id) => {
-  exigirNivel('Almacen', 'editar');
-  return almacenEliminar(id);
-});
-
-ipcMain.handle('checador:buscar', (_evento, texto) => {
-  exigirNivel('checador-precios', 'ver');
-  return checadorBuscar(texto);
-});
-ipcMain.handle('checador:listarTodos', () => {
-  exigirChecador('ver');
-  return checadorListarTodos();
-});
-ipcMain.handle('checador:guardar', (_evento, datos) => {
-  exigirChecador('editar');
-  return checadorGuardar(datos);
-});
-ipcMain.handle('checador:eliminar', (_evento, id) => {
-  exigirChecador('editar');
-  return checadorEliminar(id);
+ipcMain.handle('inventory:delete', (_event, id) => {
+  requireLevel('inventory', 'edit');
+  return deleteInventoryProduct(id);
 });
 
-ipcMain.handle('ventas:productosDisponibles', () => {
-  exigirNivel('Ventas', 'ver');
-  return ventasProductosDisponibles();
+ipcMain.handle('prices:search', (_event, text) => {
+  requireLevel('price-checker', 'view');
+  return searchPrices(text);
 });
-ipcMain.handle('ventas:registrar', (_evento, datos) => {
-  exigirNivel('Ventas', 'editar');
-  return ventasRegistrar(datos);
+ipcMain.handle('prices:list', () => {
+  requirePriceChecker('view');
+  return listPriceProducts();
+});
+ipcMain.handle('prices:save', (_event, data) => {
+  requirePriceChecker('edit');
+  return savePriceProduct(data);
+});
+ipcMain.handle('prices:delete', (_event, id) => {
+  requirePriceChecker('edit');
+  return deletePriceProduct(id);
 });
 
-ipcMain.handle('corte:datosDelTurno', () => {
-  exigirNivel('CorteCaja', 'ver');
-  return corteDatosDelTurno();
+ipcMain.handle('sales:availableProducts', () => {
+  requireLevel('sales', 'view');
+  return listAvailableProducts();
 });
-ipcMain.handle('corte:historial', () => {
-  exigirNivel('CorteCaja', 'ver');
-  return corteHistorial();
+ipcMain.handle('sales:register', (_event, data) => {
+  requireLevel('sales', 'edit');
+  return registerSale(data);
 });
-ipcMain.handle('corte:detalleTicket', (_evento, idVenta) => {
-  exigirNivel('CorteCaja', 'ver');
-  return corteDetalleTicket(idVenta);
+
+ipcMain.handle('cashCut:shiftData', () => {
+  requireLevel('cash-cut', 'view');
+  return getShiftData();
 });
-ipcMain.handle('corte:realizar', () => {
-  exigirNivel('CorteCaja', 'editar');
-  return corteRealizar();
+ipcMain.handle('cashCut:history', () => {
+  requireLevel('cash-cut', 'view');
+  return listCashCuts();
+});
+ipcMain.handle('cashCut:ticketItems', (_event, saleId) => {
+  requireLevel('cash-cut', 'view');
+  return getTicketItems(saleId);
+});
+ipcMain.handle('cashCut:close', () => {
+  requireLevel('cash-cut', 'edit');
+  return closeShift();
 });
 
 // --- PDF export for vendor USB drives ---
-ipcMain.handle('solicitar-guardar-pdf', async (event, datosCorte = {}, listaProductos = []) => {
-  exigirNivel('CorteCaja', 'ver');
+ipcMain.handle('cashCut:savePdf', async (event, cutData = {}, products = []) => {
+  requireLevel('cash-cut', 'view');
   try {
     const win = BrowserWindow.fromWebContents(event.sender);
     
     // Ensure default values if a property is empty or undefined
-    const fechaCorteStr = datosCorte.fecha_corte || 'Turno Actual en Proceso';
-    const totalTicketsVal = datosCorte.total_tickets !== undefined ? datosCorte.total_tickets : 0;
-    const ingresoTotalVal = datosCorte.ingreso_total !== undefined ? datosCorte.ingreso_total : 0;
+    const cutDateText = cutData.cut_date || 'Turno Actual en Proceso';
+    const totalTickets = cutData.total_tickets !== undefined ? cutData.total_tickets : 0;
+    const totalIncome = cutData.total_income !== undefined ? cutData.total_income : 0;
     
     // 1. Create a hidden background window to render the report
-    const ventanaOculta = new BrowserWindow({
+    const hiddenWindow = new BrowserWindow({
       show: false,
       webPreferences: { nodeIntegration: false, contextIsolation: true }
     });
 
     // 2. Build the report HTML cleanly
-    const htmlContenido = `
+    const reportHtml = `
       <!DOCTYPE html>
       <html>
         <head>
@@ -270,8 +270,8 @@ ipcMain.handle('solicitar-guardar-pdf', async (event, datosCorte = {}, listaProd
         <body>
           <h2>POS Modular - Reporte Oficial de Corte de Caja</h2>
           <div class="info">
-            <p><strong>Identificador / Fecha del Corte:</strong> ${fechaCorteStr}</p>
-            <p><strong>Total de Tickets Emitidos:</strong> ${totalTicketsVal}</p>
+            <p><strong>Identificador / Fecha del Corte:</strong> ${cutDateText}</p>
+            <p><strong>Total de Tickets Emitidos:</strong> ${totalTickets}</p>
           </div>
           <h3>Desglose de Productos Desplazados (Almacén)</h3>
           <table>
@@ -284,34 +284,34 @@ ipcMain.handle('solicitar-guardar-pdf', async (event, datosCorte = {}, listaProd
             </thead>
             <tbody>
               ${
-                listaProductos.length === 0 
+                products.length === 0 
                   ? '<tr><td colspan="3" class="text-center">Sin productos registrados en este turno.</td></tr>' 
-                  : listaProductos.map(p => `
+                  : products.map(p => `
                     <tr>
-                      <td>${p.nombre_producto}</td>
-                      <td class="text-center">${p.total_vendidos} un.</td>
-                      <td class="text-right">$${Number(p.total_generado).toFixed(2)}</td>
+                      <td>${p.product_name}</td>
+                      <td class="text-center">${p.total_quantity} un.</td>
+                      <td class="text-right">$${Number(p.total_amount).toFixed(2)}</td>
                     </tr>
                   `).join('')
               }
             </tbody>
           </table>
           <div class="total-box">
-            Ingreso Total Acumulado: $${Number(ingresoTotalVal).toFixed(2)}
+            Ingreso Total Acumulado: $${Number(totalIncome).toFixed(2)}
           </div>
         </body>
       </html>
     `;
 
-    await ventanaOculta.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(htmlContenido)}`);
+    await hiddenWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(reportHtml)}`);
 
     // 3. Generate the PDF from the hidden window
-    const pdfData = await ventanaOculta.webContents.printToPDF({ 
+    const pdfData = await hiddenWindow.webContents.printToPDF({ 
       printBackground: true,
       pageSize: 'A4'
     });
 
-    ventanaOculta.close();
+    hiddenWindow.close();
 
     // 4. Open the native save dialog to choose the destination
     const { filePath } = await dialog.showSaveDialog(win, {

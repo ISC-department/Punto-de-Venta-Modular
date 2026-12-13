@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { initDatabase, obtenerDb, activarModulo } from '../../electron/db.js';
+import { initDatabase, getDb, activateModule } from '../../electron/db.js';
 
 // Creates a brand new SQLite file in a temp folder, so every test file
 // starts with a clean database (with the default Admin / 1234 user).
@@ -13,7 +13,7 @@ export function createTestDb() {
 
 // Deletes the temp folder when the tests finish.
 export function removeTestDb(folder) {
-  const db = obtenerDb();
+  const db = getDb();
   if (db && db.open) db.close();
   fs.rmSync(folder, { recursive: true, force: true });
 }
@@ -21,12 +21,12 @@ export function removeTestDb(folder) {
 // Turns on the modules whose tables a test needs.
 export function activateModules(ids) {
   for (let i = 0; i < ids.length; i++) {
-    activarModulo(ids[i]);
+    activateModule(ids[i]);
   }
 }
 
 // A valid product that tests can copy and tweak.
 export function sampleProduct(extra) {
-  const base = { codigo: '7501', nombre: 'Cuaderno', stock: 10, minimo: 2, precio: 25.5 };
+  const base = { code: '7501', name: 'Cuaderno', stock: 10, minStock: 2, price: 25.5 };
   return Object.assign(base, extra || {});
 }

@@ -5,7 +5,7 @@ import { mensajeDeError } from '../../core/errores.js';
 
 export default function ModuloAlmacen() {
   const nivel = useNivelAcceso();
-  const puedeEditar = nivel === 'editar';
+  const puedeEditar = nivel === 'edit';
 
   const [modo, setModo] = useState('almacen'); // 'almacen' o 'checador'
   const [productos, setProductos] = useState([]);
@@ -18,8 +18,8 @@ export default function ModuloAlmacen() {
   const cargarDatos = async () => {
     try {
       const resultado = modo === 'almacen'
-        ? await window.pos.almacenListar()
-        : await window.pos.checadorListarTodos();
+        ? await window.pos.listInventory()
+        : await window.pos.listPriceProducts();
       setProductos(resultado || []);
     } catch (error) {
       console.error('Error al cargar datos:', error);
@@ -35,9 +35,9 @@ export default function ModuloAlmacen() {
       // La validacion de los datos se hace en el proceso principal.
       const datos = { ...form, id: productoEditar?.id };
       if (modo === 'almacen') {
-        await window.pos.almacenGuardar(datos);
+        await window.pos.saveInventoryProduct(datos);
       } else {
-        await window.pos.checadorGuardar(datos);
+        await window.pos.savePriceProduct(datos);
       }
 
       setProductoEditar(null);
@@ -61,9 +61,9 @@ export default function ModuloAlmacen() {
 
     try {
       if (modo === 'almacen') {
-        await window.pos.almacenEliminar(id);
+        await window.pos.deleteInventoryProduct(id);
       } else {
-        await window.pos.checadorEliminar(id);
+        await window.pos.deletePriceProduct(id);
       }
       await cargarDatos();
     } catch (error) {
@@ -73,8 +73,8 @@ export default function ModuloAlmacen() {
   };
 
   const productosFiltrados = productos.filter(p => {
-    const nombre = p.nombre || '';
-    const codigo = p.codigo_barras || p.codigo || '';
+    const nombre = p.name || '';
+    const codigo = p.barcode || p.code || '';
     return nombre.toLowerCase().includes(busqueda.toLowerCase()) || codigo.includes(busqueda);
   });
 
@@ -99,7 +99,7 @@ export default function ModuloAlmacen() {
           onClick={() => { setModo('checador'); setProductoEditar(null); setBusqueda(''); }}
           style={{ padding: '10px 20px', background: modo === 'checador' ? '#17a2b8' : '#e0e0e0', color: modo === 'checador' ? '#fff' : '#000', border: 'none', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold' }}
         >
-          🔍 Productos de Checador (chp_productos)
+          🔍 Productos de Checador (pc_products)
         </button>
       </div>
 
@@ -148,21 +148,21 @@ export default function ModuloAlmacen() {
             </tr>
           ) : (
             productosFiltrados.map((prod) => {
-              const codigoVal = modo === 'almacen' ? prod.codigo_barras : prod.codigo;
-              const precioVal = modo === 'almacen' ? prod.precio_venta : prod.precio;
-              const estaFaltante = modo === 'almacen' ? (prod.stock_actual <= prod.stock_minimo) : false;
-              const sinStock = modo === 'almacen' ? (prod.stock_actual === 0) : false;
+              const codigoVal = modo === 'almacen' ? prod.barcode : prod.code;
+              const precioVal = modo === 'almacen' ? prod.sale_price : prod.price;
+              const estaFaltante = modo === 'almacen' ? (prod.stock <= prod.min_stock) : false;
+              const sinStock = modo === 'almacen' ? (prod.stock === 0) : false;
 
               return (
                 <tr key={prod.id} style={{ borderBottom: '1px solid #ddd' }}>
                   <td style={{ padding: '10px' }}>{prod.id}</td>
                   <td style={{ padding: '10px' }}>{codigoVal}</td>
-                  <td style={{ padding: '10px' }}>{prod.nombre}</td>
+                  <td style={{ padding: '10px' }}>{prod.name}</td>
                   <td style={{ padding: '10px' }}>${precioVal ? precioVal.toFixed(2) : '0.00'}</td>
                   {modo === 'almacen' && (
                     <>
                       <td style={{ padding: '10px', fontWeight: 'bold', color: estaFaltante ? 'red' : 'green' }}>
-                        {prod.stock_actual} unidades
+                        {prod.stock} unidades
                       </td>
                       <td style={{ padding: '10px', textAlign: 'center' }}>
                         {sinStock ? '❌' : estaFaltante ? '⚠️' : '✅'}
@@ -178,7 +178,7 @@ export default function ModuloAlmacen() {
                         ✏️
                       </button>
                       <button 
-                        onClick={() => eliminarProducto(prod.id, prod.nombre)} 
+                        onClick={() => eliminarProducto(prod.id, prod.name)} 
                         style={{ padding: '5px 10px', cursor: 'pointer', background: '#dc3545', color: '#fff', border: 'none', borderRadius: '3px' }}
                       >
                         🗑️

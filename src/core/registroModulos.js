@@ -3,7 +3,7 @@
 // Asi, agregar un modulo nuevo es solo: crear la carpeta -> aparece aqui automaticamente.
 const componentes = import.meta.glob('../modules/*/index.jsx', { eager: true });
 
-// Convierte la ruta "../modules/checador-precios/index.jsx" en el id "checador-precios"
+// Convierte la ruta "../modules/price-checker/index.jsx" en el id "price-checker"
 // y guarda su componente exportado por default.
 export const componentesPorModulo = Object.fromEntries(
   Object.entries(componentes).map(([ruta, mod]) => {

@@ -10,7 +10,7 @@ export default function App() {
 
   const [catalogo, setCatalogo] = useState([]); // todos los modulos que existen en el proyecto
   const [activos, setActivos] = useState([]); // ids de los modulos que este negocio activo
-  const [accesos, setAccesos] = useState({}); // { idModulo: 'ninguno' | 'ver' | 'editar' } para el usuario actual
+  const [accesos, setAccesos] = useState({}); // { idModulo: 'none' | 'view' | 'edit' } para el usuario actual
   const [vista, setVista] = useState('galeria'); // 'galeria' | 'administracion' | id de un modulo
   const [cargando, setCargando] = useState(true);
 
@@ -22,8 +22,8 @@ export default function App() {
 
   async function recargar(usuarioActual) {
     const [catalogoNuevo, activosNuevo] = await Promise.all([
-      window.pos.obtenerCatalogoModulos(),
-      window.pos.obtenerModulosActivos(),
+      window.pos.getModuleCatalog(),
+      window.pos.getActiveModules(),
     ]);
     setCatalogo(catalogoNuevo);
     setActivos(activosNuevo);
@@ -35,8 +35,8 @@ export default function App() {
     // } catch (e) { /* usar valores por defecto */ }
 
     if (usuarioActual) {
-      const mapa = await window.pos.admin.mapaDeAccesos(
-        usuarioActual.id_rol,
+      const mapa = await window.pos.getAccessMap(
+        usuarioActual.role_id,
         catalogoNuevo.map((m) => m.id)
       );
       setAccesos(mapa);
@@ -53,19 +53,19 @@ export default function App() {
   }
 
   async function cerrarSesion() {
-    await window.pos.cerrarSesion();
+    await window.pos.logout();
     setUsuario(null);
     setVista('galeria');
   }
 
   async function manejarActivar(idModulo) {
-    await window.pos.activarModulo(idModulo);
+    await window.pos.activateModule(idModulo);
     await recargar(usuario);
     setVista(idModulo);
   }
 
   async function manejarDesactivar(idModulo) {
-    await window.pos.desactivarModulo(idModulo);
+    await window.pos.deactivateModule(idModulo);
     if (vista === idModulo) setVista('galeria');
     await recargar(usuario);
   }
@@ -74,11 +74,11 @@ export default function App() {
   if (cargando) return <div className="cargando">Cargando...</div>;
 
   const modulosVisibles = catalogo.filter(
-    (m) => activos.includes(m.id) && accesos[m.id] && accesos[m.id] !== 'ninguno'
+    (m) => activos.includes(m.id) && accesos[m.id] && accesos[m.id] !== 'none'
   );
 
   const ComponenteActivo = componentesPorModulo[vista];
-  const nivelVistaActual = accesos[vista] || 'ninguno';
+  const nivelVistaActual = accesos[vista] || 'none';
 
   return (
     <div 
@@ -110,14 +110,14 @@ export default function App() {
             className={`item-nav ${vista === modulo.id ? 'activo' : ''}`}
             onClick={() => setVista(modulo.id)}
           >
-            <i className={`ti ${modulo.icono || 'ti-puzzle'}`} /> {modulo.nombre}
+            <i className={`ti ${modulo.icon || 'ti-puzzle'}`} /> {modulo.name}
           </button>
         ))}
         {modulosVisibles.length === 0 && (
           <p className="texto-tenue">No tienes módulos disponibles todavía.</p>
         )}
 
-        {usuario.es_admin ? (
+        {usuario.is_admin ? (
           <>
             <div className="separador">Sistema</div>
             <button
@@ -132,7 +132,7 @@ export default function App() {
 
         <div className="pie-barra-lateral">
           <p className="texto-tenue">
-            {usuario.nombre} · {usuario.rol}
+            {usuario.name} · {usuario.role}
           </p>
           <button className="item-nav" onClick={cerrarSesion}>
             <i className="ti ti-logout" /> Cerrar sesión
@@ -147,11 +147,11 @@ export default function App() {
             activos={activos}
             onActivar={manejarActivar}
             onDesactivar={manejarDesactivar}
-            esAdmin={usuario.es_admin}
+            esAdmin={usuario.is_admin}
           />
         )}
-        {vista === 'administracion' && usuario.es_admin && <Administracion catalogo={catalogo} />}
-        {ComponenteActivo && nivelVistaActual !== 'ninguno' && (
+        {vista === 'administracion' && usuario.is_admin && <Administracion catalogo={catalogo} />}
+        {ComponenteActivo && nivelVistaActual !== 'none' && (
           <ProveedorAcceso nivel={nivelVistaActual}>
             <ComponenteActivo />
           </ProveedorAcceso>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 
-const NIVELES = ['ninguno', 'ver', 'editar'];
+// Level stored by the backend -> label shown on screen.
+const NIVELES = { none: 'ninguno', view: 'ver', edit: 'editar' };
 
 export default function Administracion({ catalogo }) {
   const [usuarios, setUsuarios] = useState([]);
@@ -15,8 +16,8 @@ export default function Administracion({ catalogo }) {
 
   async function cargarTodo() {
     const [listaUsuarios, listaRoles] = await Promise.all([
-      window.pos.admin.listarUsuarios(),
-      window.pos.admin.listarRoles(),
+      window.pos.listUsers(),
+      window.pos.listRoles(),
     ]);
     setUsuarios(listaUsuarios);
     setRoles(listaRoles);
@@ -31,9 +32,9 @@ export default function Administracion({ catalogo }) {
 
   useEffect(() => {
     if (rolSeleccionado == null) return;
-    window.pos.admin.listarPermisosDeRol(rolSeleccionado).then((filas) => {
+    window.pos.listRolePermissions(rolSeleccionado).then((filas) => {
       const mapa = {};
-      filas.forEach((f) => (mapa[f.id_modulo] = f.nivel));
+      filas.forEach((f) => (mapa[f.module_id] = f.level));
       setPermisos(mapa);
     });
   }, [rolSeleccionado]);
@@ -41,10 +42,10 @@ export default function Administracion({ catalogo }) {
   async function crearUsuario(e) {
     e.preventDefault();
     if (!nombreNuevo || !pinNuevo || !rolNuevoId) return;
-    await window.pos.admin.crearUsuario({
-      nombre: nombreNuevo,
+    await window.pos.createUser({
+      name: nombreNuevo,
       pin: pinNuevo,
-      idRol: Number(rolNuevoId),
+      roleId: Number(rolNuevoId),
     });
     setNombreNuevo('');
     setPinNuevo('');
@@ -53,21 +54,21 @@ export default function Administracion({ catalogo }) {
   }
 
   async function alternarActivo(usuario) {
-    await window.pos.admin.cambiarActivoUsuario(usuario.id, usuario.activo ? 0 : 1);
+    await window.pos.setUserActive(usuario.id, usuario.active ? 0 : 1);
     cargarTodo();
   }
 
   async function crearRol(e) {
     e.preventDefault();
     if (!nombreRolNuevo) return;
-    await window.pos.admin.crearRol(nombreRolNuevo);
+    await window.pos.createRole(nombreRolNuevo);
     setNombreRolNuevo('');
     cargarTodo();
   }
 
   async function cambiarNivel(idModulo, nivel) {
     setPermisos((prev) => ({ ...prev, [idModulo]: nivel }));
-    await window.pos.admin.asignarPermiso(rolSeleccionado, idModulo, nivel);
+    await window.pos.setPermission(rolSeleccionado, idModulo, nivel);
   }
 
   const rolActual = roles.find((r) => r.id === rolSeleccionado);
@@ -90,12 +91,12 @@ export default function Administracion({ catalogo }) {
           <tbody>
             {usuarios.map((u) => (
               <tr key={u.id}>
-                <td>{u.nombre}</td>
-                <td>{u.rol}</td>
-                <td>{u.activo ? 'Activo' : 'Deshabilitado'}</td>
+                <td>{u.name}</td>
+                <td>{u.role}</td>
+                <td>{u.active ? 'Activo' : 'Deshabilitado'}</td>
                 <td>
                   <button className="boton boton-secundario boton-chico" onClick={() => alternarActivo(u)}>
-                    {u.activo ? 'Deshabilitar' : 'Habilitar'}
+                    {u.active ? 'Deshabilitar' : 'Habilitar'}
                   </button>
                 </td>
               </tr>
@@ -121,7 +122,7 @@ export default function Administracion({ catalogo }) {
             <option value="">Rol...</option>
             {roles.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.nombre}
+                {r.name}
               </option>
             ))}
           </select>
@@ -153,12 +154,12 @@ export default function Administracion({ catalogo }) {
               className={`pestana-rol ${rolSeleccionado === r.id ? 'activa' : ''}`}
               onClick={() => setRolSeleccionado(r.id)}
             >
-              {r.nombre}
+              {r.name}
             </button>
           ))}
         </div>
 
-        {rolActual?.es_admin ? (
+        {rolActual?.is_admin ? (
           <p className="texto-tenue">
             Este rol es administrador: siempre tiene acceso de edición completo a todos los
             módulos, sin importar esta tabla.
@@ -174,15 +175,15 @@ export default function Administracion({ catalogo }) {
             <tbody>
               {catalogo.map((modulo) => (
                 <tr key={modulo.id}>
-                  <td>{modulo.nombre}</td>
+                  <td>{modulo.name}</td>
                   <td>
                     <select
-                      value={permisos[modulo.id] || 'ninguno'}
+                      value={permisos[modulo.id] || 'none'}
                       onChange={(e) => cambiarNivel(modulo.id, e.target.value)}
                     >
-                      {NIVELES.map((n) => (
-                        <option key={n} value={n}>
-                          {n}
+                      {Object.entries(NIVELES).map(([valor, etiqueta]) => (
+                        <option key={valor} value={valor}>
+                          {etiqueta}
                         </option>
                       ))}
                     </select>

@@ -4,7 +4,7 @@ import { mensajeDeError } from '../../core/errores.js';
 
 export default function ModuloVentas() {
   const nivel = useNivelAcceso();
-  const puedeEditar = nivel === 'editar';
+  const puedeEditar = nivel === 'edit';
   const [inventario, setInventario] = useState([]);
   const [busqueda, setBusqueda] = useState('');
   const [carrito, setCarrito] = useState([]);
@@ -15,7 +15,7 @@ export default function ModuloVentas() {
   // Cargar productos con stock disponible
   const cargarInventario = async () => {
     try {
-      const resultado = await window.pos.ventasProductosDisponibles();
+      const resultado = await window.pos.listAvailableProducts();
       setInventario(resultado || []);
     } catch (error) {
       console.error('Error al cargar inventario para ventas:', error);
@@ -33,15 +33,15 @@ export default function ModuloVentas() {
       const index = prevCarrito.findIndex(item => item.id === prod.id);
       if (index >= 0) {
         const itemExistente = prevCarrito[index];
-        if (itemExistente.cantidad + 1 > prod.stock_actual) {
+        if (itemExistente.quantity + 1 > prod.stock) {
           alert('No hay más stock disponible para este producto.');
           return prevCarrito;
         }
         const nuevoCarrito = [...prevCarrito];
-        nuevoCarrito[index] = { ...itemExistente, cantidad: itemExistente.cantidad + 1 };
+        nuevoCarrito[index] = { ...itemExistente, quantity: itemExistente.quantity + 1 };
         return nuevoCarrito;
       } else {
-        return [...prevCarrito, { ...prod, cantidad: 1 }];
+        return [...prevCarrito, { ...prod, quantity: 1 }];
       }
     });
 
@@ -55,8 +55,8 @@ export default function ModuloVentas() {
   const handleKeyDownBusqueda = (e) => {
     if (e.key === 'Enter' && busqueda.trim() !== '') {
       const encontrado = inventario.find(p => 
-        p.codigo_barras === busqueda.trim() || 
-        p.nombre.toLowerCase().includes(busqueda.toLowerCase())
+        p.barcode === busqueda.trim() || 
+        p.name.toLowerCase().includes(busqueda.toLowerCase())
       );
 
       if (encontrado) {
@@ -70,12 +70,12 @@ export default function ModuloVentas() {
   const cambiarCantidad = (id, delta) => {
     setCarrito(prev => prev.map(item => {
       if (item.id === id) {
-        const nuevaCantidad = item.cantidad + delta;
-        if (nuevaCantidad > item.stock_actual) {
+        const nuevaCantidad = item.quantity + delta;
+        if (nuevaCantidad > item.stock) {
           alert('Supera el stock actual en almacén.');
           return item;
         }
-        return nuevaCantidad > 0 ? { ...item, cantidad: nuevaCantidad } : null;
+        return nuevaCantidad > 0 ? { ...item, quantity: nuevaCantidad } : null;
       }
       return item;
     }).filter(Boolean));
@@ -86,7 +86,7 @@ export default function ModuloVentas() {
   };
 
   const calcularTotal = () => {
-    return carrito.reduce((acc, item) => acc + (item.precio_venta * item.cantidad), 0);
+    return carrito.reduce((acc, item) => acc + (item.sale_price * item.quantity), 0);
   };
 
   const totalVenta = calcularTotal();
@@ -107,12 +107,12 @@ export default function ModuloVentas() {
     try {
       // Solo se mandan ids y cantidades: el precio, el total, el cambio y el
       // descuento de stock se resuelven en el proceso principal, en una transaccion.
-      const venta = await window.pos.ventasRegistrar({
-        items: carrito.map(item => ({ id: item.id, cantidad: item.cantidad })),
-        pagoCon: montoPagado
+      const venta = await window.pos.registerSale({
+        items: carrito.map(item => ({ id: item.id, quantity: item.quantity })),
+        amountPaid: montoPagado
       });
 
-      alert(`¡Venta cobrada con éxito!\nCambio a entregar: $${venta.cambio.toFixed(2)}`);
+      alert(`¡Venta cobrada con éxito!\nCambio a entregar: $${venta.change.toFixed(2)}`);
 
       setCarrito([]);
       setPagoCon('');
@@ -153,7 +153,7 @@ export default function ModuloVentas() {
           <h3>Productos Disponibles</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '10px', marginTop: '10px' }}>
             {inventario
-              .filter(p => p.nombre.toLowerCase().includes(busqueda.toLowerCase()) || (p.codigo_barras && p.codigo_barras.includes(busqueda)))
+              .filter(p => p.name.toLowerCase().includes(busqueda.toLowerCase()) || (p.barcode && p.barcode.includes(busqueda)))
               .map(prod => (
                 <div 
                   key={prod.id} 
@@ -162,14 +162,14 @@ export default function ModuloVentas() {
                 >
                   <div>
                     <div style={{ fontSize: '10px', color: '#888', fontFamily: 'monospace', background: '#f1f1f1', padding: '2px 4px', borderRadius: '3px', display: 'inline-block', marginBottom: '4px' }}>
-                      {prod.codigo_barras || 'Sin código'}
+                      {prod.barcode || 'Sin código'}
                     </div>
-                    <div style={{ fontWeight: 'bold', fontSize: '14px', lineHeight: '1.2' }}>{prod.nombre}</div>
+                    <div style={{ fontWeight: 'bold', fontSize: '14px', lineHeight: '1.2' }}>{prod.name}</div>
                   </div>
                   
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: '8px' }}>
-                    <div style={{ color: '#28a745', fontWeight: 'bold', fontSize: '15px' }}>${prod.precio_venta.toFixed(2)}</div>
-                    <div style={{ fontSize: '11px', color: '#666' }}>Stock: {prod.stock_actual}</div>
+                    <div style={{ color: '#28a745', fontWeight: 'bold', fontSize: '15px' }}>${prod.sale_price.toFixed(2)}</div>
+                    <div style={{ fontSize: '11px', color: '#666' }}>Stock: {prod.stock}</div>
                   </div>
                 </div>
               ))}
@@ -189,12 +189,12 @@ export default function ModuloVentas() {
             carrito.map(item => (
               <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #f0f0f0', padding: '8px 0' }}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 'bold', fontSize: '13px' }}>{item.nombre}</div>
-                  <div style={{ fontSize: '12px', color: '#666' }}>${item.precio_venta.toFixed(2)} x {item.cantidad}</div>
+                  <div style={{ fontWeight: 'bold', fontSize: '13px' }}>{item.name}</div>
+                  <div style={{ fontSize: '12px', color: '#666' }}>${item.sale_price.toFixed(2)} x {item.quantity}</div>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
                   <button onClick={() => cambiarCantidad(item.id, -1)} style={{ padding: '2px 6px', cursor: 'pointer' }}>-</button>
-                  <span>{item.cantidad}</span>
+                  <span>{item.quantity}</span>
                   <button onClick={() => cambiarCantidad(item.id, 1)} style={{ padding: '2px 6px', cursor: 'pointer' }}>+</button>
                   <button onClick={() => eliminarItem(item.id)} style={{ background: '#dc3545', color: '#fff', border: 'none', padding: '3px 6px', cursor: 'pointer', borderRadius: '3px', marginLeft: '5px' }}>×</button>
                 </div>
