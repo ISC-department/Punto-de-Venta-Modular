@@ -1,9 +1,18 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 export default function PantallaLogin({ onIniciarSesion }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [verificando, setVerificando] = useState(false);
+  const [segundosBloqueo, setSegundosBloqueo] = useState(0);
+  const bloqueado = segundosBloqueo > 0;
+
+  // Cuenta regresiva mientras el inicio de sesion esta bloqueado
+  useEffect(() => {
+    if (segundosBloqueo === 0) return;
+    const reloj = setTimeout(() => setSegundosBloqueo(segundosBloqueo - 1), 1000);
+    return () => clearTimeout(reloj);
+  }, [segundosBloqueo]);
 
   function agregarDigito(digito) {
     if (pin.length >= 6) return;
@@ -26,7 +35,12 @@ export default function PantallaLogin({ onIniciarSesion }) {
     setVerificando(false);
 
     if (!resultado.ok) {
-      setError('PIN incorrecto');
+      if (resultado.bloqueado) {
+        setSegundosBloqueo(resultado.segundos);
+        setError('');
+      } else {
+        setError(`PIN incorrecto. Intentos restantes: ${resultado.intentosRestantes}`);
+      }
       setPin('');
       return;
     }
@@ -46,6 +60,9 @@ export default function PantallaLogin({ onIniciarSesion }) {
         </div>
 
         {error && <p className="texto-error">{error}</p>}
+        {bloqueado && (
+          <p className="texto-error">Demasiados intentos. Espera {segundosBloqueo} s.</p>
+        )}
 
         <div className="teclado-numerico">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((n) => (
@@ -59,12 +76,10 @@ export default function PantallaLogin({ onIniciarSesion }) {
           <button className="tecla" onClick={() => agregarDigito('0')}>
             0
           </button>
-          <button className="tecla tecla-primaria" onClick={confirmar} disabled={verificando}>
+          <button className="tecla tecla-primaria" onClick={confirmar} disabled={verificando || bloqueado}>
             <i className="ti ti-check" />
           </button>
         </div>
-
-        <p className="texto-tenue texto-ayuda">PIN de fábrica del administrador: 1234</p>
       </div>
     </div>
   );

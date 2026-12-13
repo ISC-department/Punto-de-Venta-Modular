@@ -12,9 +12,6 @@ const api = {
   activarModulo: (idModulo) => ipcRenderer.invoke('modulos:activar', idModulo),
   desactivarModulo: (idModulo) => ipcRenderer.invoke('modulos:desactivar', idModulo),
 
-  // Base de datos genérica
-  consultaDB: (sql, params) => ipcRenderer.invoke('db:consulta', { sql, params }),
-
   // Autenticación
   iniciarSesion: (pin) => ipcRenderer.invoke('auth:iniciarSesion', pin),
 

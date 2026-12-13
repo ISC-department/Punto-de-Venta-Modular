@@ -92,8 +92,9 @@ para un ejemplo real (oculta el formulario de agregar producto si es `ver`).
 3. Si tu módulo necesita guardar datos, define sus tablas en `schema.sql`.
    Usa un prefijo único para tus tablas (ej. `inv_productos`, `inv_movimientos`)
    para que nunca choquen con las de otro módulo.
-4. Construye tu pantalla en `index.jsx`. Tienes disponible `window.pos.consultaDB(sql, params)`
-   para leer/escribir en tus propias tablas — no necesitas importar nada más.
+4. Construye tu pantalla en `index.jsx`. Las pantallas no mandan SQL: para leer o escribir
+   en tus tablas agrega una función en `electron/servicios.js`, regístrala en
+   `electron/main.js` (con su validación de permisos) y expónla en `electron/preload.js`.
 5. Corre `npm run dev`. Tu módulo aparece automáticamente en la galería, listo para
    activarse. No hay que registrar nada a mano en el núcleo.
 

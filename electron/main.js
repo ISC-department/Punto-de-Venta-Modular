@@ -7,7 +7,6 @@ import {
   listarModulosActivos,
   activarModulo,
   desactivarModulo,
-  ejecutarConsulta,
   iniciarSesionPorPin,
   listarUsuarios,
   crearUsuario,
@@ -26,6 +25,7 @@ import {
   corteDatosDelTurno, corteHistorial, corteDetalleTicket, corteRealizar,
 } from './servicios.js';
 import { listarModulosDisponibles } from './moduleLoader.js';
+import { crearLimitador } from './limiteIntentos.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // POS_E2E=1 makes the E2E tests load the built files (dist/) instead of the Vite dev server.
@@ -36,6 +36,8 @@ let ventanaPrincipal;
 // Logged-in user. It lives in the main process so that
 // the interface cannot falsely claim that the user is an administrator.
 let usuarioActual = null;
+
+const intentarLogin = crearLimitador();
 
 function exigirAdmin() {
   if (usuarioActual === null || usuarioActual.es_admin !== 1) {
@@ -131,27 +133,10 @@ ipcMain.handle('modulos:desactivar', (_evento, idModulo) => {
   return desactivarModulo(idModulo);
 });
 
-// Generic query so each module can use its own table.
-// Blocks system tables and dangerous commands.
-ipcMain.handle('db:consulta', (_evento, { sql, params }) => {
-  if (usuarioActual === null) {
-    throw new Error('Debes iniciar sesion');
-  }
-
-  const texto = sql.toLowerCase();
-  const prohibidas = ['usuarios', 'roles', 'permisos', 'drop ', 'alter ', 'pragma', 'attach', 'sqlite_master'];
-  for (let i = 0; i < prohibidas.length; i++) {
-    if (texto.includes(prohibidas[i])) {
-      throw new Error('Consulta no permitida');
-    }
-  }
-  return ejecutarConsulta(sql, params);
-});
-
 // --- Authentication ---
 // Store the signed-in user in the main process
 ipcMain.handle('auth:iniciarSesion', (_evento, pin) => {
-  const resultado = iniciarSesionPorPin(pin);
+  const resultado = intentarLogin(() => iniciarSesionPorPin(String(pin)));
   if (resultado.ok) {
     usuarioActual = resultado.usuario;
   } else {
