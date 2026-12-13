@@ -1,16 +1,19 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { useNivelAcceso } from '../../core/ContextoAcceso.jsx';
-import { mensajeDeError } from '../../core/errores.js';
+import { useNivelAcceso } from '../../core/ContextoAcceso';
+import { mensajeDeError } from '../../core/errores';
+import type { InventoryProduct } from '../../types';
+
+type Partida = InventoryProduct & { quantity: number };
 
 export default function ModuloVentas() {
   const nivel = useNivelAcceso();
   const puedeEditar = nivel === 'edit';
-  const [inventario, setInventario] = useState([]);
+  const [inventario, setInventario] = useState<InventoryProduct[]>([]);
   const [busqueda, setBusqueda] = useState('');
-  const [carrito, setCarrito] = useState([]);
+  const [carrito, setCarrito] = useState<Partida[]>([]);
   const [pagoCon, setPagoCon] = useState('');
 
-  const inputEscannerRef = useRef(null);
+  const inputEscannerRef = useRef<HTMLInputElement>(null);
 
   // Cargar productos con stock disponible
   const cargarInventario = async () => {
@@ -28,7 +31,7 @@ export default function ModuloVentas() {
   }, []);
 
   // Agregar producto al carrito (o incrementar cantidad si ya está)
-  const agregarAlCarrito = (prod) => {
+  const agregarAlCarrito = (prod: InventoryProduct) => {
     setCarrito(prevCarrito => {
       const index = prevCarrito.findIndex(item => item.id === prod.id);
       if (index >= 0) {
@@ -52,7 +55,7 @@ export default function ModuloVentas() {
   };
 
   // Buscar por código exacto al presionar Enter (ideal para lector de códigos de barras)
-  const handleKeyDownBusqueda = (e) => {
+  const handleKeyDownBusqueda = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && busqueda.trim() !== '') {
       const encontrado = inventario.find(p => 
         p.barcode === busqueda.trim() || 
@@ -67,7 +70,7 @@ export default function ModuloVentas() {
     }
   };
 
-  const cambiarCantidad = (id, delta) => {
+  const cambiarCantidad = (id: number, delta: number) => {
     setCarrito(prev => prev.map(item => {
       if (item.id === id) {
         const nuevaCantidad = item.quantity + delta;
@@ -78,10 +81,10 @@ export default function ModuloVentas() {
         return nuevaCantidad > 0 ? { ...item, quantity: nuevaCantidad } : null;
       }
       return item;
-    }).filter(Boolean));
+    }).filter((item): item is Partida => item !== null));
   };
 
-  const eliminarItem = (id) => {
+  const eliminarItem = (id: number) => {
     setCarrito(prev => prev.filter(item => item.id !== id));
   };
 

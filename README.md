@@ -54,22 +54,22 @@ El núcleo ahora pide iniciar sesión con un PIN numérico antes de mostrar nada
   cuanto entren por primera vez (o crea un usuario nuevo y deshabilita este).
 - **Roles**: `Administrador` (acceso total automático a todo, no se configura) y
   `Cajero` (arranca sin permisos — hay que dárselos módulo por módulo).
-- **Niveles por módulo**: `ninguno`, `ver`, `editar`. Un módulo activo solo
-  aparece en la barra lateral del usuario si su rol tiene al menos `ver`.
+- **Niveles por módulo**: `none`, `view`, `edit` (en pantalla: ninguno, ver, editar). Un módulo activo solo
+  aparece en la barra lateral del usuario si su rol tiene al menos `view`.
 - **Panel de Administración** (solo visible para el rol Administrador): crear
   usuarios, deshabilitarlos, crear roles nuevos, y asignar el nivel de cada rol
   sobre cada módulo.
 
 ### Cómo un módulo usa el nivel de acceso
 
-Dentro de cualquier `index.jsx` de un módulo:
+Dentro de cualquier `index.tsx` de un módulo:
 
-```jsx
-import { useNivelAcceso } from '../../core/ContextoAcceso.jsx';
+```tsx
+import { useNivelAcceso } from '../../core/ContextoAcceso';
 
 export default function MiModulo() {
-  const nivel = useNivelAcceso(); // 'ver' o 'editar'
-  const puedeEditar = nivel === 'editar';
+  const nivel = useNivelAcceso(); // 'view' o 'edit'
+  const puedeEditar = nivel === 'edit';
 
   return (
     <div className="panel-modulo">
@@ -80,9 +80,9 @@ export default function MiModulo() {
 ```
 
 El núcleo ya garantiza que el componente del módulo solo se monta si el usuario
-tiene al menos `ver` — dentro del módulo solo hace falta decidir qué ocultar
-cuando el nivel no llega a `editar`. Mira `src/modules/price-checker/index.jsx`
-para un ejemplo real (oculta el formulario de agregar producto si es `ver`).
+tiene al menos `view` — dentro del módulo solo hace falta decidir qué ocultar
+cuando el nivel no llega a `edit`. Mira `src/modules/price-checker/index.tsx`
+para un ejemplo real (oculta el formulario de agregar producto si es `view`).
 
 ## Cómo agregar un módulo nuevo
 
@@ -92,7 +92,7 @@ para un ejemplo real (oculta el formulario de agregar producto si es `ver`).
 3. Si tu módulo necesita guardar datos, define sus tablas en `schema.sql`.
    Usa un prefijo único para tus tablas (ej. `inv_productos`, `inv_movimientos`)
    para que nunca choquen con las de otro módulo.
-4. Construye tu pantalla en `index.jsx`. Las pantallas no mandan SQL: para leer o escribir
+4. Construye tu pantalla en `index.tsx`. Las pantallas no mandan SQL: para leer o escribir
    en tus tablas agrega una función en `electron/services.js`, regístrala en
    `electron/main.js` (con su validación de permisos) y expónla en `electron/preload.js`.
 5. Corre `npm run dev`. Tu módulo aparece automáticamente en la galería, listo para

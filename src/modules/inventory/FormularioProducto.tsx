@@ -1,7 +1,15 @@
 import React, { useState, useEffect } from 'react';
+import type { ProductFormData, InventoryProduct, PriceProduct } from '../../types';
 
-export default function FormularioProducto({ modo, productoEditar, onGuardar, onCancelar }) {
-  const [form, setForm] = useState({ code: '', name: '', stock: '', minStock: '', price: '' });
+interface Props {
+  modo: 'almacen' | 'checador';
+  productoEditar: (Partial<InventoryProduct> & Partial<PriceProduct>) | null;
+  onGuardar: (datos: ProductFormData) => void;
+  onCancelar: () => void;
+}
+
+export default function FormularioProducto({ modo, productoEditar, onGuardar, onCancelar }: Props) {
+  const [form, setForm] = useState<ProductFormData>({ code: '', name: '', stock: '', minStock: '', price: '' });
 
   useEffect(() => {
     if (productoEditar) {
@@ -27,7 +35,7 @@ export default function FormularioProducto({ modo, productoEditar, onGuardar, on
     }
   }, [productoEditar, modo]);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.code || !form.name || (modo === 'almacen' && form.stock === '')) {
       alert('Por favor completa los campos obligatorios.');

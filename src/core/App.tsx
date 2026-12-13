@@ -1,16 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import Galeria from './Galeria.jsx';
-import Administracion from './Administracion.jsx';
-import PantallaLogin from './PantallaLogin.jsx';
-import { ProveedorAcceso } from './ContextoAcceso.jsx';
-import { componentesPorModulo } from './registroModulos.js';
+import Galeria from './Galeria';
+import Administracion from './Administracion';
+import PantallaLogin from './PantallaLogin';
+import { ProveedorAcceso } from './ContextoAcceso';
+import { componentesPorModulo } from './registroModulos';
+import type { AccessMap, Module, User } from '../types';
 
 export default function App() {
-  const [usuario, setUsuario] = useState(null); // sesion actual, null = no ha iniciado sesion
+  const [usuario, setUsuario] = useState<User | null>(null); // sesion actual, null = no ha iniciado sesion
 
-  const [catalogo, setCatalogo] = useState([]); // todos los modulos que existen en el proyecto
-  const [activos, setActivos] = useState([]); // ids de los modulos que este negocio activo
-  const [accesos, setAccesos] = useState({}); // { idModulo: 'none' | 'view' | 'edit' } para el usuario actual
+  const [catalogo, setCatalogo] = useState<Module[]>([]); // todos los modulos que existen en el proyecto
+  const [activos, setActivos] = useState<string[]>([]); // ids de los modulos que este negocio activo
+  const [accesos, setAccesos] = useState<AccessMap>({}); // { idModulo: 'none' | 'view' | 'edit' } para el usuario actual
   const [vista, setVista] = useState('galeria'); // 'galeria' | 'administracion' | id de un modulo
   const [cargando, setCargando] = useState(true);
 
@@ -20,7 +21,7 @@ export default function App() {
     logoUrl: '' // Imagen de fondo transparente opcional
   });
 
-  async function recargar(usuarioActual) {
+  async function recargar(usuarioActual: User) {
     const [catalogoNuevo, activosNuevo] = await Promise.all([
       window.pos.getModuleCatalog(),
       window.pos.getActiveModules(),
@@ -48,7 +49,7 @@ export default function App() {
     if (usuario) recargar(usuario);
   }, [usuario]);
 
-  function manejarInicioSesion(usuarioNuevo) {
+  function manejarInicioSesion(usuarioNuevo: User) {
     setUsuario(usuarioNuevo);
   }
 
@@ -58,16 +59,16 @@ export default function App() {
     setVista('galeria');
   }
 
-  async function manejarActivar(idModulo) {
+  async function manejarActivar(idModulo: string) {
     await window.pos.activateModule(idModulo);
-    await recargar(usuario);
+    await recargar(usuario!);
     setVista(idModulo);
   }
 
-  async function manejarDesactivar(idModulo) {
+  async function manejarDesactivar(idModulo: string) {
     await window.pos.deactivateModule(idModulo);
     if (vista === idModulo) setVista('galeria');
-    await recargar(usuario);
+    await recargar(usuario!);
   }
 
   if (!usuario) return <PantallaLogin onIniciarSesion={manejarInicioSesion} />;
@@ -91,7 +92,7 @@ export default function App() {
         backgroundPosition: 'bottom 20px right 20px',
         backgroundSize: '150px',
         backgroundAttachment: 'fixed'
-      }}
+      } as React.CSSProperties}
     >
       <aside className="barra-lateral">
         <div className="marca" style={{ color: config.colorPrimario }}>POS Modular</div>

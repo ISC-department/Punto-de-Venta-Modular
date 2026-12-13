@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNivelAcceso } from '../../core/ContextoAcceso.jsx';
+import { useNivelAcceso } from '../../core/ContextoAcceso';
 
 // This is the screen shown when the user opens your module from the sidebar.
 // It is a regular React component: you can use useState, useEffect, etc.
@@ -8,7 +8,7 @@ import { useNivelAcceso } from '../../core/ContextoAcceso.jsx';
 //   1. Write the function (parameterized SQL and validation) in electron/services.js
 //   2. Register its channel in electron/main.js and check the permission with requireLevel()
 //   3. Expose it in electron/preload.js
-//   4. Call it from here: await window.pos.myFunction()
+//   4. Declare it in src/types.ts and call it: await window.pos.myFunction()
 //
 // useNivelAcceso() returns 'view' or 'edit' depending on the role of the user who
 // opened the module (the core already checked that they have AT LEAST 'view';
@@ -19,7 +19,7 @@ export default function ModuloPlantilla() {
   const nivel = useNivelAcceso();
   const puedeEditar = nivel === 'edit';
 
-  const [ejemplo, setEjemplo] = useState(null);
+  const [ejemplo, setEjemplo] = useState<unknown>(null);
 
   useEffect(() => {
     // example: window.pos.listTemplateItems().then(setEjemplo);
