@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Galeria from './Galeria';
 import Administracion from './Administracion';
 import PantallaLogin from './PantallaLogin';
+import ChangePin from './ChangePin';
 import { ProveedorAcceso } from './ContextoAcceso';
 import { componentesPorModulo } from './registroModulos';
 import type { AccessMap, Module, User } from '../types';
@@ -135,6 +136,12 @@ export default function App() {
           <p className="texto-tenue">
             {usuario.name} · {usuario.role}
           </p>
+          <button
+            className={`item-nav ${vista === 'changePin' ? 'activo' : ''}`}
+            onClick={() => setVista('changePin')}
+          >
+            <i className="ti ti-key" /> Cambiar PIN
+          </button>
           <button className="item-nav" onClick={cerrarSesion}>
             <i className="ti ti-logout" /> Cerrar sesión
           </button>
@@ -151,6 +158,7 @@ export default function App() {
             esAdmin={usuario.is_admin}
           />
         )}
+        {vista === 'changePin' && <ChangePin />}
         {vista === 'administracion' && usuario.is_admin && <Administracion catalogo={catalogo} />}
         {ComponenteActivo && nivelVistaActual !== 'none' && (
           <ProveedorAcceso nivel={nivelVistaActual}>

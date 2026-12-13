@@ -17,6 +17,7 @@ import {
   setPermission,
   getAccessMap,
   getAccessLevel,
+  changePin,
 } from './db.js';
 import {
   listInventory, saveInventoryProduct, deleteInventoryProduct,
@@ -26,6 +27,7 @@ import {
 } from './services.js';
 import { listAvailableModules } from './moduleLoader.js';
 import { createLimiter } from './loginLimiter.js';
+import { createGuards } from './guards.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // POS_E2E=1 makes the E2E tests load the built files (dist/) instead of the Vite dev server.
@@ -38,35 +40,11 @@ let mainWindow;
 let currentUser = null;
 
 const attemptLogin = createLimiter();
+// Failed PIN changes are never forgiven by a success, so PINs in use cannot be guessed.
+const tryPinChange = createLimiter(Date.now, { resetOnSuccess: false });
 
-function requireAdmin() {
-  if (currentUser === null || currentUser.is_admin !== 1) {
-    throw new Error('No autorizado: se requiere rol de administrador');
-  }
-}
-
-// Returns true if there is a session and the role has the required module access level.
-function hasLevel(moduleId, requiredLevel) {
-  if (currentUser === null) return false;
-  const level = getAccessLevel(currentUser.role_id, moduleId);
-  if (requiredLevel === 'view') return level === 'view' || level === 'edit';
-  return level === 'edit';
-}
-
-function requireLevel(moduleId, requiredLevel) {
-  if (currentUser === null) throw new Error('Debes iniciar sesión');
-  if (!hasLevel(moduleId, requiredLevel)) {
-    throw new Error('No tienes permiso para esta operación');
-  }
-}
-
-// The price checker is available from its own module and from Inventory's checker mode.
-function requirePriceChecker(requiredLevel) {
-  if (currentUser === null) throw new Error('Debes iniciar sesión');
-  if (!hasLevel('price-checker', requiredLevel) && !hasLevel('inventory', requiredLevel)) {
-    throw new Error('No tienes permiso para esta operación');
-  }
-}
+const { requireSession, requireAdmin, requireAccess, requirePriceChecker } =
+  createGuards(() => currentUser, getAccessLevel);
 
 // Escape special characters so text is not interpreted as HTML.
 function escapeHtml(text) {
@@ -116,10 +94,16 @@ app.on('window-all-closed', () => {
 // --- Bridge between the React core and the file system/database ---
 
 // Returns the module catalog from /src/modules (whether active or inactive)
-ipcMain.handle('modules:catalog', () => listAvailableModules());
+ipcMain.handle('modules:catalog', () => {
+  requireSession();
+  return listAvailableModules();
+});
 
 // Returns only the IDs of modules that are active in this business
-ipcMain.handle('modules:active', () => listActiveModules());
+ipcMain.handle('modules:active', () => {
+  requireSession();
+  return listActiveModules();
+});
 
 // Activates a module: runs its schema.sql (if present) and marks it as active
 ipcMain.handle('modules:activate', (_event, moduleId) => {
@@ -150,8 +134,17 @@ ipcMain.handle('auth:logout', () => {
   return true;
 });
 
+// Users can only change their own PIN: the user id comes from the session.
+ipcMain.handle('auth:changePin', (_event, { currentPin, newPin }) => {
+  const user = requireSession();
+  return tryPinChange(() => changePin(user.id, String(currentPin), String(newPin)));
+});
+
 // --- Administration: users, roles, and permissions ---
-ipcMain.handle('admin:listUsers', () => listUsers());
+ipcMain.handle('admin:listUsers', () => {
+  requireAdmin();
+  return listUsers();
+});
 ipcMain.handle('admin:createUser', (_event, data) => {
   requireAdmin();
   return createUser(data);
@@ -160,36 +153,44 @@ ipcMain.handle('admin:setUserActive', (_event, { userId, active }) => {
   requireAdmin();
   return setUserActive(userId, active);
 });
-ipcMain.handle('admin:listRoles', () => listRoles());
+ipcMain.handle('admin:listRoles', () => {
+  requireAdmin();
+  return listRoles();
+});
 ipcMain.handle('admin:createRole', (_event, name) => {
   requireAdmin();
   return createRole(name);
 });
-ipcMain.handle('admin:listRolePermissions', (_event, roleId) => listRolePermissions(roleId));
+ipcMain.handle('admin:listRolePermissions', (_event, roleId) => {
+  requireAdmin();
+  return listRolePermissions(roleId);
+});
 ipcMain.handle('admin:setPermission', (_event, { roleId, moduleId, level }) => {
   requireAdmin();
   return setPermission(roleId, moduleId, level);
 });
-ipcMain.handle('admin:getAccessMap', (_event, { roleId, moduleIds }) =>
-  getAccessMap(roleId, moduleIds)
-);
+// The role comes from the session, so nobody can ask for another role's access map.
+ipcMain.handle('admin:getAccessMap', (_event, { moduleIds }) => {
+  const user = requireSession();
+  return getAccessMap(user.role_id, moduleIds);
+});
 
 // --- Module services (replacing free-form SQL) ---
 ipcMain.handle('inventory:list', () => {
-  requireLevel('inventory', 'view');
+  requireAccess('inventory', 'view');
   return listInventory();
 });
 ipcMain.handle('inventory:save', (_event, data) => {
-  requireLevel('inventory', 'edit');
+  requireAccess('inventory', 'edit');
   return saveInventoryProduct(data);
 });
 ipcMain.handle('inventory:delete', (_event, id) => {
-  requireLevel('inventory', 'edit');
+  requireAccess('inventory', 'edit');
   return deleteInventoryProduct(id);
 });
 
 ipcMain.handle('prices:search', (_event, text) => {
-  requireLevel('price-checker', 'view');
+  requireAccess('price-checker', 'view');
   return searchPrices(text);
 });
 ipcMain.handle('prices:list', () => {
@@ -206,34 +207,34 @@ ipcMain.handle('prices:delete', (_event, id) => {
 });
 
 ipcMain.handle('sales:availableProducts', () => {
-  requireLevel('sales', 'view');
+  requireAccess('sales', 'view');
   return listAvailableProducts();
 });
 ipcMain.handle('sales:register', (_event, data) => {
-  requireLevel('sales', 'edit');
+  requireAccess('sales', 'edit');
   return registerSale(data);
 });
 
 ipcMain.handle('cashCut:shiftData', () => {
-  requireLevel('cash-cut', 'view');
+  requireAccess('cash-cut', 'view');
   return getShiftData();
 });
 ipcMain.handle('cashCut:history', () => {
-  requireLevel('cash-cut', 'view');
+  requireAccess('cash-cut', 'view');
   return listCashCuts();
 });
 ipcMain.handle('cashCut:ticketItems', (_event, saleId) => {
-  requireLevel('cash-cut', 'view');
+  requireAccess('cash-cut', 'view');
   return getTicketItems(saleId);
 });
 ipcMain.handle('cashCut:close', () => {
-  requireLevel('cash-cut', 'edit');
+  requireAccess('cash-cut', 'edit');
   return closeShift();
 });
 
 // --- PDF export for vendor USB drives ---
 ipcMain.handle('cashCut:savePdf', async (event, cutData = {}, products = []) => {
-  requireLevel('cash-cut', 'view');
+  requireAccess('cash-cut', 'view');
   try {
     const win = BrowserWindow.fromWebContents(event.sender);
     

@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('pos', {
   // Authentication
   login: (pin) => ipcRenderer.invoke('auth:login', pin),
   logout: () => ipcRenderer.invoke('auth:logout'),
+  changePin: (currentPin, newPin) => ipcRenderer.invoke('auth:changePin', { currentPin, newPin }),
 
   // Administration (users, roles and permissions)
   listUsers: () => ipcRenderer.invoke('admin:listUsers'),

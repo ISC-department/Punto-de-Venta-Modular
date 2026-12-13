@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { mensajeDeError } from './errores';
 import type { AccessMap, Module, AccessLevel, Role, RegisteredUser } from '../types';
 
 // Level stored by the backend -> label shown on screen.
@@ -43,11 +44,16 @@ export default function Administracion({ catalogo }: { catalogo: Module[] }) {
   async function crearUsuario(e: React.FormEvent) {
     e.preventDefault();
     if (!nombreNuevo || !pinNuevo || !rolNuevoId) return;
-    await window.pos.createUser({
-      name: nombreNuevo,
-      pin: pinNuevo,
-      roleId: Number(rolNuevoId),
-    });
+    try {
+      await window.pos.createUser({
+        name: nombreNuevo,
+        pin: pinNuevo,
+        roleId: Number(rolNuevoId),
+      });
+    } catch (error) {
+      alert(`No se pudo crear el usuario: ${mensajeDeError(error)}`);
+      return;
+    }
     setNombreNuevo('');
     setPinNuevo('');
     setRolNuevoId('');

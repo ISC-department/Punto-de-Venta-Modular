@@ -109,6 +109,32 @@ export function loginWithPin(pin) {
   return { ok: true, user: safeUser };
 }
 
+// --- PIN rules ---
+
+const PIN_FORMAT = /^\d{4,6}$/;
+
+// Login asks only for the PIN, so two users can never share one.
+// Returns the message to show on screen, or null when the PIN can be used.
+function findPinProblem(pin) {
+  if (!PIN_FORMAT.test(pin)) return 'El PIN debe tener de 4 a 6 dígitos';
+  const users = db.prepare('SELECT pin_salt, pin_hash FROM users').all();
+  const taken = users.some((u) => pinMatches(pin, u.pin_salt, u.pin_hash));
+  return taken ? 'Ese PIN no está disponible, elige otro' : null;
+}
+
+export function changePin(userId, currentPin, newPin) {
+  const user = db.prepare('SELECT pin_salt, pin_hash FROM users WHERE id = ?').get(userId);
+  if (!user || !pinMatches(currentPin, user.pin_salt, user.pin_hash)) {
+    return { ok: false, error: 'El PIN actual es incorrecto' };
+  }
+  const problem = findPinProblem(newPin);
+  if (problem) return { ok: false, error: problem };
+
+  const { salt, hash } = hashPin(newPin);
+  db.prepare('UPDATE users SET pin_salt = ?, pin_hash = ? WHERE id = ?').run(salt, hash, userId);
+  return { ok: true };
+}
+
 // --- Users and roles (for the administration screen) ---
 
 export function listUsers() {
@@ -121,6 +147,9 @@ export function listUsers() {
 }
 
 export function createUser({ name, pin, roleId }) {
+  const problem = findPinProblem(String(pin));
+  if (problem) throw new Error(problem);
+
   const { salt, hash } = hashPin(pin);
   const result = db
     .prepare('INSERT INTO users (name, pin_salt, pin_hash, role_id) VALUES (?, ?, ?, ?)')

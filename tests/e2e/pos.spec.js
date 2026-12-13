@@ -183,6 +183,43 @@ test('input validation: the main process rejects bad prices even if the UI is sk
   expect(list.value.length).toBe(1);
 });
 
+test('security: without a session nothing about users or modules can be read', async () => {
+  const page = ctx.page;
+  await page.getByRole('button', { name: /Cerrar sesión/ }).click();
+  await expect(page.getByText('Ingresa tu PIN para continuar')).toBeVisible();
+
+  const calls = [
+    ['listUsers'],
+    ['listRoles'],
+    ['listRolePermissions', 1],
+    ['getAccessMap', 1, ['inventory']],
+    ['getModuleCatalog'],
+    ['getActiveModules'],
+    ['changePin', '1234', '5555'],
+  ];
+  for (const [method, ...args] of calls) {
+    const result = await callPos(page, method, args);
+    expect(result.ok, method).toBe(false);
+    expect(result.error, method).toContain('Error invoking remote method');
+  }
+});
+
+test('the user changes the factory PIN and signs in with the new one', async () => {
+  const page = ctx.page;
+  await loginWithPin(page, '1234');
+  await page.getByRole('button', { name: 'Cambiar PIN' }).click();
+
+  await page.getByPlaceholder('PIN actual').fill('1234');
+  await page.getByPlaceholder('PIN nuevo', { exact: true }).fill('2468');
+  await page.getByPlaceholder('Repite el PIN nuevo').fill('2468');
+  await page.getByRole('button', { name: 'Guardar PIN' }).click();
+  await expect(page.getByText('PIN actualizado')).toBeVisible();
+
+  await page.getByRole('button', { name: /Cerrar sesión/ }).click();
+  await loginWithPin(page, '2468');
+  await expect(page.locator('.pie-barra-lateral')).toContainText('Admin');
+});
+
 test('security: too many wrong PINs lock the login', async () => {
   const page = ctx.page;
   await page.getByRole('button', { name: /Cerrar sesión/ }).click();

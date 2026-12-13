@@ -6,7 +6,7 @@ import { useNivelAcceso } from '../../core/ContextoAcceso';
 //
 // Screens do NOT send SQL. To read or write YOUR tables:
 //   1. Write the function (parameterized SQL and validation) in electron/services.js
-//   2. Register its channel in electron/main.js and check the permission with requireLevel()
+//   2. Register its channel in electron/main.js and check the permission with requireAccess()
 //   3. Expose it in electron/preload.js
 //   4. Declare it in src/types.ts and call it: await window.pos.myFunction()
 //
