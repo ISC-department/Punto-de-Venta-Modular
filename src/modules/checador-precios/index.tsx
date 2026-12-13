@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { useNivelAcceso } from '../../core/ContextoAcceso.jsx';
-import { mensajeDeError } from '../../core/errores.js';
+import { useNivelAcceso } from '../../core/ContextoAcceso';
+import { mensajeDeError } from '../../core/errores';
+import type { ResultadoBusqueda } from '../../tipos';
 
 export default function ChecadorPrecios() {
   // 'ver' o 'editar', segun el rol del usuario que inicio sesion.
@@ -9,11 +10,11 @@ export default function ChecadorPrecios() {
   const puedeEditar = nivel === 'editar';
 
   const [busqueda, setBusqueda] = useState('');
-  const [productos, setProductos] = useState([]);
+  const [productos, setProductos] = useState<ResultadoBusqueda[]>([]);
   const [nuevoNombre, setNuevoNombre] = useState('');
   const [nuevoPrecio, setNuevoPrecio] = useState('');
 
-  async function cargarProductos(texto) {
+  async function cargarProductos(texto: string) {
     // El servicio busca en la tabla del checador y en la del almacen
     const filas = await window.pos.checadorBuscar(texto);
     setProductos(filas || []);
@@ -23,13 +24,13 @@ export default function ChecadorPrecios() {
     cargarProductos('');
   }, []);
 
-  function manejarBusqueda(e) {
+  function manejarBusqueda(e: React.ChangeEvent<HTMLInputElement>) {
     const texto = e.target.value;
     setBusqueda(texto);
     cargarProductos(texto);
   }
 
-  async function agregarProducto(e) {
+  async function agregarProducto(e: React.FormEvent) {
     e.preventDefault();
     if (!nuevoNombre || !nuevoPrecio) return;
     try {
@@ -93,7 +94,7 @@ export default function ChecadorPrecios() {
           ))}
           {productos.length === 0 && (
             <tr>
-              <td colSpan="3">No se encontraron productos.</td>
+              <td colSpan={3}>No se encontraron productos.</td>
             </tr>
           )}
         </tbody>

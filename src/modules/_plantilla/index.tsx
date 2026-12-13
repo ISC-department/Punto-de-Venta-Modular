@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useNivelAcceso } from '../../core/ContextoAcceso.jsx';
+import { useNivelAcceso } from '../../core/ContextoAcceso';
 
 // Este es el componente que se muestra cuando el usuario abre tu modulo
 // desde la barra lateral. Recibe la app en modo React "normal": puedes
@@ -20,7 +20,7 @@ export default function ModuloPlantilla() {
   const nivel = useNivelAcceso();
   const puedeEditar = nivel === 'editar';
 
-  const [ejemplo, setEjemplo] = useState(null);
+  const [ejemplo, setEjemplo] = useState<unknown>(null);
 
   useEffect(() => {
     // ejemplo: window.pos.plantillaListar().then(setEjemplo);

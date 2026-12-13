@@ -22,8 +22,7 @@ jobs:
       # better-sqlite3 must be compiled for Electron's ABI
       - run: npm run rebuild
 
-      # Only if TypeScript (PR #11) is merged:
-      # - run: npm run typecheck
+      - run: npm run typecheck
 
       - name: Integration tests + coverage (fails under 90%)
         run: npm run test:coverage

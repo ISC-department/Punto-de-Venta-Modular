@@ -52,7 +52,7 @@ const api = {
   guardarPDF: (datosCorte, listaProductos) => ipcRenderer.invoke('solicitar-guardar-pdf', datosCorte, listaProductos)
 };
 
-// 2. Añadimos namespaces anidados por si App.jsx los llama como window.pos.admin.mapaDeAccesos
+// 2. Añadimos namespaces anidados por si App.tsx los llama como window.pos.admin.mapaDeAccesos
 api.admin = {
   listarUsuarios: api.listarUsuarios,
   crearUsuario: api.crearUsuario,

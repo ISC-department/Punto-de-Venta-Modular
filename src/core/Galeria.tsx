@@ -1,6 +1,15 @@
 import React from 'react';
+import type { Modulo } from '../tipos';
 
-export default function Galeria({ catalogo, activos, onActivar, onDesactivar, esAdmin }) {
+interface Props {
+  catalogo: Modulo[];
+  activos: string[];
+  onActivar: (idModulo: string) => void;
+  onDesactivar: (idModulo: string) => void;
+  esAdmin: number;
+}
+
+export default function Galeria({ catalogo, activos, onActivar, onDesactivar, esAdmin }: Props) {
   if (!esAdmin) {
     return (
       <div className="galeria" style={{ textAlign: 'center', marginTop: '40px' }}>
