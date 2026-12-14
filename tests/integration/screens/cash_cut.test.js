@@ -13,7 +13,7 @@ beforeAll(async () => {
   log = vi.spyOn(console, 'error').mockImplementation(() => {});
   await startBackend();
   await window.pos.login('1234');
-  await window.pos.activateModule('cash-cut');
+  for (const id of ['inventory', 'sales', 'cash-cut']) await window.pos.activateModule(id);
   await createUserWithAccess('Ana', '4321', { 'cash-cut': 'view' });
 });
 
@@ -32,8 +32,10 @@ const closeButton = () => screen.getByRole('button', { name: /Cerrar Turno/ });
 const pdfButton = () => screen.getByRole('button', { name: /Guardar PDF/ });
 const openHistory = () => user.click(screen.getByRole('button', { name: 'Historial de Cortes' }));
 
-it('opens an empty shift if the sales tables do not exist yet', async () => {
-  await openCashCut();
+it('opens an empty shift if the session ended', async () => {
+  await openAppAs('1234');
+  await window.pos.logout();
+  await goTo('Corte de Caja');
   expect(screen.getByText('No hay ventas en este turno.')).toBeTruthy();
   expect(closeButton().disabled).toBe(true);
   expect(pdfButton().disabled).toBe(true);
@@ -44,8 +46,6 @@ it('opens an empty shift if the sales tables do not exist yet', async () => {
 describe('with sales in the shift', () => {
   beforeAll(async () => {
     await window.pos.login('1234');
-    await window.pos.activateModule('inventory');
-    await window.pos.activateModule('sales');
     const { id } = await window.pos.saveInventoryProduct({ code: 'A1', name: 'Cuaderno', stock: 10, price: 25.5 });
     await window.pos.registerSale({ items: [{ id, quantity: 2 }], amountPaid: 60 });
   });

@@ -9,7 +9,10 @@ export interface Module {
   description: string;
   icon?: string;
   version: string;
+  requires: string[];
 }
+
+export type ModuleResult = { ok: true } | { ok: false; error: string };
 
 export interface User {
   id: number;
@@ -110,8 +113,8 @@ export type ReportData = Partial<Pick<CashCut, 'cut_date' | 'total_tickets' | 't
 export interface PosApi {
   getModuleCatalog(): Promise<Module[]>;
   getActiveModules(): Promise<string[]>;
-  activateModule(moduleId: string): Promise<unknown>;
-  deactivateModule(moduleId: string): Promise<unknown>;
+  activateModule(moduleId: string): Promise<ModuleResult>;
+  deactivateModule(moduleId: string): Promise<ModuleResult>;
 
   login(pin: string): Promise<LoginResult>;
   logout(): Promise<boolean>;

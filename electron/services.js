@@ -1,7 +1,7 @@
 // Business services: SQL queries and validation live here.
 // The UI requests named operations instead of sending SQL.
 // Error messages are shown on screen, so they are written in Spanish.
-import { getDb } from './db.js';
+import { getDb, listActiveModules } from './db.js';
 
 // ---------- Utilities ----------
 
@@ -58,12 +58,14 @@ export function deleteInventoryProduct(id) {
 
 // ---------- Price checker ----------
 
-// Search both the price-checker table and the inventory table.
+// The price checker works on its own. Inventory prices are added only if that module is active.
 export function searchPrices(text) {
   const pattern = '%' + String(text || '') + '%';
-  return getDb()
-    .prepare('SELECT code, name, price FROM pc_products WHERE name LIKE ? OR code LIKE ? UNION SELECT barcode AS code, name, sale_price AS price FROM inv_products WHERE name LIKE ? OR barcode LIKE ? ORDER BY name')
-    .all(pattern, pattern, pattern, pattern);
+  const queries = ['SELECT code, name, price FROM pc_products WHERE name LIKE @pattern OR code LIKE @pattern'];
+  if (listActiveModules().includes('inventory')) {
+    queries.push('SELECT barcode AS code, name, sale_price AS price FROM inv_products WHERE name LIKE @pattern OR barcode LIKE @pattern');
+  }
+  return getDb().prepare(queries.join(' UNION ') + ' ORDER BY name').all({ pattern });
 }
 
 export function listPriceProducts() {

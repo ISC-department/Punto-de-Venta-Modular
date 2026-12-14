@@ -6,6 +6,7 @@ import {
   getDb,
 } from '../../electron/db.js';
 import { listAvailableModules, getManifest } from '../../electron/moduleLoader.js';
+import { searchPrices } from '../../electron/services.js';
 import { createTestDb, removeTestDb } from '../helpers/testDb.js';
 
 let folder;
@@ -76,5 +77,46 @@ describe('activate and deactivate', () => {
     activateModule('inventory');
     const rows = getDb().prepare('SELECT * FROM inv_products').all();
     expect(rows.length).toBe(1);
+  });
+});
+
+describe('dependencies between modules', () => {
+  it('every required module exists in the catalog', () => {
+    const catalog = listAvailableModules();
+    const ids = catalog.map((m) => m.id);
+    for (const manifest of catalog) expect(ids).toEqual(expect.arrayContaining(manifest.requires));
+  });
+
+  it('refuses to activate a module if the one it requires is not active', () => {
+    const result = activateModule('cash-cut');
+    expect(result).toEqual({ ok: false, error: 'Corte de Caja necesita: Caja y Ventas. Actívalo primero.' });
+    expect(listActiveModules()).not.toContain('cash-cut');
+    expect(tableExists('sls_cash_cuts')).toBe(false);
+  });
+
+  it('refuses to deactivate a module while another active one requires it', () => {
+    expect(activateModule('sales').ok).toBe(true);
+    const result = deactivateModule('inventory');
+    expect(result).toEqual({ ok: false, error: 'Lo necesita: Caja y Ventas. Desactívalo primero.' });
+    expect(listActiveModules()).toContain('inventory');
+
+    expect(deactivateModule('sales').ok).toBe(true);
+    expect(deactivateModule('inventory').ok).toBe(true);
+  });
+
+  it('ignores active modules whose folder was deleted', () => {
+    getDb().prepare("INSERT INTO active_modules (module_id) VALUES ('deleted-module')").run();
+    expect(activateModule('inventory').ok).toBe(true);
+    expect(deactivateModule('inventory').ok).toBe(true);
+  });
+
+  it('the price checker adds the inventory prices only while that module is active', () => {
+    activateModule('price-checker');
+    const names = () => searchPrices('').map((product) => product.name);
+    expect(names()).toContain('Refresco 600ml');
+    expect(names()).not.toContain('Dato');
+
+    activateModule('inventory');
+    expect(names()).toContain('Dato');
   });
 });

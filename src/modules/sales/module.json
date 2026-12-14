@@ -2,5 +2,6 @@
   "name": "Caja y Ventas",
   "description": "Realiza cobros rápidos, escanea códigos de barras y descuenta inventario automáticamente.",
   "icon": "ti-shopping-cart",
+  "requires": ["inventory"],
   "version": "1.0.0"
 }

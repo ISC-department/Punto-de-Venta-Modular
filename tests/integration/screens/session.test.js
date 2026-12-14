@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeAll, beforeEach, afterAll } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import { startBackend, stopBackend, createUserWithAccess } from '../../helpers/startBackend.js';
-import { user, openApp, openAppAs, enterPin, goTo, fillField } from '../../helpers/screens.js';
+import { user, openApp, openAppAs, enterPin, goTo, fillField, lastAlert } from '../../helpers/screens.js';
 
 beforeAll(async () => {
   await startBackend();
@@ -48,28 +48,45 @@ describe('login and logout', () => {
 });
 
 describe('gallery', () => {
+  const cardButton = (name) =>
+    screen.getByRole('heading', { name }).closest('.tarjeta-modulo').querySelector('button');
+
   it('lets the administrator activate and deactivate a module', async () => {
     await openAppAs('1234');
     expect(screen.getByText('No tienes módulos disponibles todavía.')).toBeTruthy();
-    const cardButton = () =>
-      screen.getByRole('heading', { name: 'Caja y Ventas' }).closest('.tarjeta-modulo').querySelector('button');
 
-    await user.click(cardButton());
-    expect(await screen.findByText('Ticket de Venta')).toBeTruthy();
-    expect(await window.pos.getActiveModules()).toEqual(['sales']);
+    await user.click(cardButton('Checador de precios'));
+    expect(await screen.findByText('Refresco 600ml')).toBeTruthy();
+    expect(await window.pos.getActiveModules()).toEqual(['price-checker']);
 
     await goTo('Módulos');
-    expect(cardButton().textContent).toBe('Desactivar');
-    await user.click(cardButton());
+    expect(cardButton('Checador de precios').textContent).toBe('Desactivar');
+    await user.click(cardButton('Checador de precios'));
     expect(await screen.findByText('No tienes módulos disponibles todavía.')).toBeTruthy();
     expect(await window.pos.getActiveModules()).toEqual([]);
   });
 
-  it('shows other users only the modules of their role and no administration', async () => {
-    await window.pos.login('1234');
-    await window.pos.activateModule('sales');
-    await window.pos.activateModule('inventory');
+  it('explains which module is missing, or which one is using it', async () => {
+    await openAppAs('1234');
+    await user.click(cardButton('Caja y Ventas'));
+    await waitFor(() => expect(lastAlert()).toBe(
+      'No se pudo activar. Caja y Ventas necesita: Almacen e Inventario. Actívalo primero.'));
+    expect(screen.getByText('Módulos disponibles')).toBeTruthy();
 
+    await user.click(cardButton('Almacen e Inventario'));
+    await screen.findByText(/Gestión de Catálogos/);
+    await goTo('Módulos');
+    await user.click(cardButton('Caja y Ventas'));
+    await screen.findByText('Ticket de Venta');
+
+    await goTo('Módulos');
+    await user.click(cardButton('Almacen e Inventario'));
+    await waitFor(() => expect(lastAlert()).toBe(
+      'No se pudo desactivar. Lo necesita: Caja y Ventas. Desactívalo primero.'));
+    expect(await window.pos.getActiveModules()).toEqual(expect.arrayContaining(['inventory', 'sales']));
+  });
+
+  it('shows other users only the modules of their role and no administration', async () => {
     await openAppAs('4321');
     expect(screen.getByText(/Solo el Administrador tiene permisos/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Caja y Ventas' })).toBeTruthy();
