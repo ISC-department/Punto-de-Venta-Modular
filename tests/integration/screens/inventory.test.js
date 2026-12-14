@@ -110,16 +110,18 @@ describe('warehouse products', () => {
 });
 
 describe('price checker products', () => {
-  it('keeps working if the price checker tables do not exist yet', async () => {
+  const openCheckerTab = async () => user.click(await screen.findByRole('button', { name: CHECKER_TAB }));
+
+  it('are not offered while the price checker is not active', async () => {
     await findRow('Cuaderno');
-    await user.click(screen.getByRole('button', { name: CHECKER_TAB }));
-    expect(screen.getByText('Registrar en Checador (pc_products)')).toBeTruthy();
-    await waitFor(() => expect(log).toHaveBeenCalledWith('Error al cargar datos:', expect.any(Error)));
+    expect(screen.queryByRole('button', { name: CHECKER_TAB })).toBeNull();
   });
 
-  it('adds, edits and deletes products', async () => {
+  it('can be added, edited and deleted', async () => {
     await window.pos.activateModule('price-checker');
-    await user.click(screen.getByRole('button', { name: CHECKER_TAB }));
+    await goTo('Módulos');
+    await goTo('Almacen e Inventario');
+    await openCheckerTab();
     await findRow('Refresco 600ml');
 
     await fillProduct({ code: 'P1', name: 'Chicle', price: '2' });
@@ -136,6 +138,14 @@ describe('price checker products', () => {
 
     await user.click(screen.getByRole('button', { name: /Productos de Almacén/ }));
     expect(await findRow('Cuaderno')).toBeTruthy();
+  });
+
+  it('stays open if the session ended before loading them', async () => {
+    const tab = await screen.findByRole('button', { name: CHECKER_TAB });
+    await window.pos.logout();
+    await user.click(tab);
+    await waitFor(() => expect(log).toHaveBeenCalledWith('Error al cargar datos:', expect.any(Error)));
+    expect(screen.getByText('Registrar en Checador (pc_products)')).toBeTruthy();
   });
 });
 

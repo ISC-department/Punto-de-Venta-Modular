@@ -10,6 +10,8 @@ export default function ModuloAlmacen() {
   const nivel = useNivelAcceso();
   const puedeEditar = nivel === 'edit';
 
+  // The price checker catalog belongs to another module: it is offered only if that module is active.
+  const [checadorActivo, setChecadorActivo] = useState(false);
   const [modo, setModo] = useState<'almacen' | 'checador'>('almacen'); // 'almacen' o 'checador'
   // The table shows one catalog or the other, so the fields of both are optional.
   const [productos, setProductos] = useState<FilaProducto[]>([]);
@@ -33,6 +35,10 @@ export default function ModuloAlmacen() {
   useEffect(() => {
     cargarDatos();
   }, [modo]);
+
+  useEffect(() => {
+    window.pos.getActiveModules().then((activos) => setChecadorActivo(activos.includes('price-checker')));
+  }, []);
 
   const handleGuardar = async (form: ProductFormData) => {
     try {
@@ -92,7 +98,7 @@ export default function ModuloAlmacen() {
       <p className="texto-tenue">Administra tu inventario de almacén o los productos exclusivos del checador de precios.</p>
 
       {/* Pestañas para alternar entre Almacén y Checador */}
-      <div style={{ margin: '15px 0', display: 'flex', gap: '10px' }}>
+      {checadorActivo && <div style={{ margin: '15px 0', display: 'flex', gap: '10px' }}>
         <button 
           onClick={() => { setModo('almacen'); setProductoEditar(null); setBusqueda(''); }}
           style={{ padding: '10px 20px', background: modo === 'almacen' ? '#007bff' : '#e0e0e0', color: modo === 'almacen' ? '#fff' : '#000', border: 'none', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold' }}
@@ -105,7 +111,7 @@ export default function ModuloAlmacen() {
         >
           🔍 Productos de Checador (pc_products)
         </button>
-      </div>
+      </div>}
 
       {/* Buscador */}
       <div style={{ margin: '20px 0' }}>

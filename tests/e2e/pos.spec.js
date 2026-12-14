@@ -26,6 +26,14 @@ test('login: a wrong PIN is rejected and the right PIN opens the app', async () 
   await expect(page.getByRole('heading', { name: 'Módulos disponibles' })).toBeVisible();
 });
 
+test('a module cannot be activated without the one it requires', async () => {
+  const page = ctx.page;
+  const card = page.locator('.tarjeta-modulo', { hasText: 'Caja y Ventas' });
+  await card.getByRole('button', { name: 'Activar' }).click();
+  await expect.poll(() => ctx.dialogs.join(' | ')).toContain('Caja y Ventas necesita: Almacen e Inventario');
+  await expect(card.getByRole('button', { name: 'Activar' })).toBeVisible();
+});
+
 test('admin activates the modules from the gallery', async () => {
   const page = ctx.page;
   const names = ['Almacen e Inventario', 'Caja y Ventas', 'Corte de Caja'];

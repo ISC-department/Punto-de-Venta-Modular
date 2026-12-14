@@ -10,6 +10,7 @@ beforeAll(async () => {
   log = vi.spyOn(console, 'error').mockImplementation(() => {});
   await startBackend();
   await window.pos.login('1234');
+  await window.pos.activateModule('inventory');
   await window.pos.activateModule('sales');
   await createUserWithAccess('Ana', '4321', { sales: 'view' });
 });
@@ -35,8 +36,10 @@ async function stockOf(code) {
   return (await window.pos.listInventory()).find((product) => product.barcode === code).stock;
 }
 
-it('opens with an empty catalog if the inventory tables do not exist yet', async () => {
-  await openSales();
+it('opens with an empty catalog if the session ended', async () => {
+  await openAppAs('1234');
+  await window.pos.logout();
+  await goTo('Caja y Ventas');
   expect(screen.getByText('El ticket está vacío.')).toBeTruthy();
   await waitFor(() =>
     expect(log).toHaveBeenCalledWith('Error al cargar inventario para ventas:', expect.any(Error)));
@@ -48,7 +51,6 @@ describe('selling', () => {
 
   beforeAll(async () => {
     await window.pos.login('1234');
-    await window.pos.activateModule('inventory');
     notebook = { code: 'A1', name: 'Cuaderno', price: 25.5 };
     pen = { code: 'A2', name: 'Pluma', price: 8 };
     notebook.id = (await window.pos.saveInventoryProduct({ ...notebook, stock: 3 })).id;

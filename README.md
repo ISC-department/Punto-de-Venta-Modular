@@ -72,8 +72,10 @@ tests/
 | Corte de Caja | `cash-cut` | Tickets del turno, acumulado por producto, cierre de turno, historial y exportación a PDF. |
 | Checador de precios | `price-checker` | Consulta de precios en su catálogo y en el del almacén. |
 
-Ventas y Corte de caja comparten tablas (`sls_*`) y Ventas lee del Almacén
-(`inv_products`). Actívalos juntos.
+Algunos módulos necesitan a otro, y lo declaran en `requires` dentro de su `module.json`:
+Ventas necesita Almacén, y Corte de Caja necesita Ventas. La app no deja activar un módulo
+si falta el que necesita, ni desactivar uno que otro módulo activo está usando. Almacén y
+Checador funcionan solos, y comparten sus catálogos si los dos están activos.
 
 ## Multiusuario y permisos por rol
 
@@ -122,7 +124,8 @@ para un ejemplo real (oculta el formulario de agregar producto si es `view`).
 
 1. Copia la carpeta `src/modules/_template` y renómbrala (ej. `src/modules/delivery`).
 2. Edita `module.json`: nombre, descripción, ícono (usa nombres de
-   [Tabler Icons](https://tabler.io/icons), ej. `"ti-package"`).
+   [Tabler Icons](https://tabler.io/icons), ej. `"ti-package"`). Si no puede funcionar sin
+   otro módulo, pon su id en `requires` (ej. `["inventory"]`); si no, déjalo vacío.
 3. Si tu módulo necesita guardar datos, define sus tablas en `schema.sql`.
    Usa un prefijo único para tus tablas (ej. `inv_productos`, `inv_movimientos`)
    para que nunca choquen con las de otro módulo.
@@ -142,7 +145,7 @@ como PDF, eligiendo la carpeta o la USB desde el diálogo nativo.
 
 - **El núcleo nunca conoce el contenido de un módulo.** Solo sabe su id, nombre e
   ícono (desde `module.json`) y si está activo o no (tabla `active_modules`).
-  Esto significa que puedes borrar un módulo entero sin romper nada más.
+  Las dependencias entre módulos también se declaran ahí (`requires`), no en el núcleo.
 - **Activar un módulo corre su `schema.sql` una sola vez**, de forma automática.
   Desactivarlo solo lo oculta — tus datos siguen ahí si lo vuelves a activar.
 - **Cada módulo es dueño de sus propias tablas.** No hay una tabla `productos`

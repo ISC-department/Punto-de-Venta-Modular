@@ -211,14 +211,25 @@ export function listActiveModules() {
   return db.prepare('SELECT module_id FROM active_modules').all().map((row) => row.module_id);
 }
 
+function joinModuleNames(moduleIds) {
+  return moduleIds.map((id) => getManifest(id)?.name ?? id).join(', ');
+}
+
 // Activating a module = run its schema.sql (creates ITS tables) + mark it as active.
 // It is idempotent: if it is already active, nothing happens.
+// The modules listed in its "requires" must be active first.
 export function activateModule(moduleId) {
   const isActive = db.prepare('SELECT 1 FROM active_modules WHERE module_id = ?').get(moduleId);
   if (isActive) return { ok: true, alreadyActive: true };
 
   const manifest = getManifest(moduleId);
   if (!manifest) return { ok: false, error: 'Módulo no encontrado' };
+
+  const active = listActiveModules();
+  const missing = manifest.requires.filter((id) => !active.includes(id));
+  if (missing.length > 0) {
+    return { ok: false, error: `${manifest.name} necesita: ${joinModuleNames(missing)}. Actívalo primero.` };
+  }
 
   const runAll = db.transaction(() => {
     if (manifest.schemaSql && manifest.schemaSql.trim().length > 0) {
@@ -233,7 +244,13 @@ export function activateModule(moduleId) {
 
 // Deactivating ONLY hides the module from the dashboard. Its tables and data are
 // kept, so everything is still there if the module is activated again.
+// It is refused while another active module requires it.
 export function deactivateModule(moduleId) {
+  const dependents = listActiveModules().filter((id) => getManifest(id)?.requires.includes(moduleId));
+  if (dependents.length > 0) {
+    return { ok: false, error: `Lo necesita: ${joinModuleNames(dependents)}. Desactívalo primero.` };
+  }
+
   db.prepare('DELETE FROM active_modules WHERE module_id = ?').run(moduleId);
   return { ok: true };
 }

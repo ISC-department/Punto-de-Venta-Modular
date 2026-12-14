@@ -7,9 +7,7 @@ import { user, openAppAs, goTo, findRow, fillField, lastAlert } from '../../help
 beforeAll(async () => {
   await startBackend();
   await window.pos.login('1234');
-  await window.pos.activateModule('inventory');
   await window.pos.activateModule('price-checker');
-  await window.pos.saveInventoryProduct({ code: 'A1', name: 'Cuaderno', stock: 10, price: 25.5 });
   await createUserWithAccess('Ana', '4321', { 'price-checker': 'view' });
 });
 
@@ -23,7 +21,17 @@ async function openChecker(pin) {
   await findRow('Refresco 600ml');
 }
 
+it('works on its own, without the inventory module', async () => {
+  await openChecker('4321');
+  expect(await window.pos.getActiveModules()).toEqual(['price-checker']);
+  expect(screen.getByText('Bolsa de papas')).toBeTruthy();
+});
+
 it('searches by name or code in both catalogs', async () => {
+  await window.pos.login('1234');
+  await window.pos.activateModule('inventory');
+  await window.pos.saveInventoryProduct({ code: 'A1', name: 'Cuaderno', stock: 10, price: 25.5 });
+
   await openChecker('4321');
   expect((await findRow('Cuaderno')).textContent).toContain('$25.50');
 

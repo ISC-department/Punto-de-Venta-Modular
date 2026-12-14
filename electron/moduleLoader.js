@@ -29,5 +29,6 @@ export function getManifest(moduleId) {
   const schemaPath = path.join(MODULES_FOLDER, moduleId, 'schema.sql');
   const schemaSql = fs.existsSync(schemaPath) ? fs.readFileSync(schemaPath, 'utf-8') : '';
 
-  return { ...manifest, id: moduleId, schemaSql };
+  // "requires" is optional: the ids of the modules this one cannot work without.
+  return { ...manifest, requires: manifest.requires ?? [], id: moduleId, schemaSql };
 }

@@ -61,13 +61,21 @@ export default function App() {
   }
 
   async function manejarActivar(idModulo: string) {
-    await window.pos.activateModule(idModulo);
+    const resultado = await window.pos.activateModule(idModulo);
+    if (!resultado.ok) {
+      alert(`No se pudo activar. ${resultado.error}`);
+      return;
+    }
     await recargar(usuario!);
     setVista(idModulo);
   }
 
   async function manejarDesactivar(idModulo: string) {
-    await window.pos.deactivateModule(idModulo);
+    const resultado = await window.pos.deactivateModule(idModulo);
+    if (!resultado.ok) {
+      alert(`No se pudo desactivar. ${resultado.error}`);
+      return;
+    }
     if (vista === idModulo) setVista('galeria');
     await recargar(usuario!);
   }
