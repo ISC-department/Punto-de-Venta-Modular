@@ -1,0 +1,7 @@
+{
+  "name": "Nombre visible del módulo",
+  "description": "Una frase corta de qué hace, se muestra en la galería.",
+  "icon": "ti-puzzle",
+  "requires": [],
+  "version": "1.0.0"
+}
